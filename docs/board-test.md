@@ -31,9 +31,8 @@ Found here and fixed:
 - A+B+Down opened the cartridge under the pointer.
 - NPR's text site refuses the console (error 403). CBC Lite took its place.
 
-Not tested on the board: a real SD card, installing onto a card, links chosen with the
-pointer, a USB mouse and a USB keyboard. The host tests cover the first three with
-stand-ins.
+Not tested on the board: a real SD card, installing onto a card, a USB mouse and a USB
+keyboard. The host tests cover the first two with stand-ins.
 
 ### On the merged PRG32 firmware
 
@@ -44,10 +43,17 @@ The checks above ran on a development build. The same package then ran on PRG32
 | --- | --- |
 | PRG32OS starts and lists the cartridges | yes, 14 cartridges; about 176 KB of heap left |
 | Install a game from the Cartridge Store | works, reported by the user; game and slot not noted |
+| Teletext: 10 NOS pages by number, twice | the right page 20 times out of 20 |
+| Teletext: two links on NOS page 101, chosen with Tab and Space | the right pages; Back returns |
+| Teletext: SVT, ARD and CBC Lite | shown |
+| Cartridge Store: catalog | shown |
+| Free heap during these requests | about 175 KB, never below 146 KB |
+| Frame rate | 30.4 fps, no audio underruns in 3 s |
+| Console log, as far as captured | no error, no restart |
 
-Teletext was not tested again on this build. It matters: with the first build's memory
-settings, repeated HTTPS requests from the Setup menu still failed now and then. The
-merged firmware changes those settings.
+This matters because, with the first build's memory settings, repeated HTTPS requests
+from the Setup menu still failed now and then. The merged firmware changes those
+settings. Not measured: how much stack the web task has left.
 
 ## Version 1.0
 
