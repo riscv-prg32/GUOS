@@ -10,6 +10,7 @@ PRG32_REPO).
 Usage: tools/preview/make_preview.py [OUT.mp4]     (default assets/preview.mp4)
 """
 import array
+import json
 import math
 import os
 import subprocess
@@ -27,11 +28,13 @@ SOURCES = {
     "site.html": "https://riscv-prg32.github.io/website/",
     "games1.json": "https://store.prg32.uniparthenope.it/api/games?limit=6&page=1",
     "games2.json": "https://store.prg32.uniparthenope.it/api/games?limit=6&page=2",
+    "games.json": "https://store.prg32.uniparthenope.it/api/games?limit=100",
 }
+ICON = "https://store.prg32.uniparthenope.it/api/games/%s/icon"
 CAPTIONS = [
     ("PRG32-OS", "A graphical desktop for the PRG32 RISC-V console"),
     ("Cartridges", "Browse, inspect and run what the console stores"),
-    ("Windows", "Move, resize, overlap and cycle them"),
+    ("Windows", "Move, resize, maximize and minimize them"),
     ("Teletext", "Read text-oriented web sites in forty columns"),
     ("Cartridge Store", "Find a game and install it over the network"),
     ("SD Card", "Open documents and pictures, run cartridges"),
@@ -65,11 +68,16 @@ def main():
     for name, url in SOURCES.items():
         if not (WORK / name).exists():
             subprocess.run(["curl", "-fsSL", "-m", "30", "-o", WORK / name, url], check=True)
+    (WORK / "icons").mkdir(exist_ok=True)
+    for game in json.loads((WORK / "games.json").read_text())["games"]:
+        icon = WORK / "icons" / Path(game["id"]).name
+        if not icon.exists():
+            subprocess.run(["curl", "-fsSL", "-m", "30", "-o", icon, ICON % game["id"]], check=True)
     film = WORK / "film"
     subprocess.run(["cc", "-std=gnu11", "-O1", "-Wall", "-Wno-unused-function", "-Wno-unused-variable",
                     f"-I{SDK}/components/prg32/include", f"-I{SDK}/components/prg32_audio/include",
                     "-o", film, ROOT / "tools/preview/film.c"], check=True)
-    data = subprocess.run([film, *(WORK / name for name in SOURCES)], check=True, stdout=subprocess.PIPE).stdout
+    data = subprocess.run([film, *(WORK / name for name in SOURCES), WORK / "icons"], check=True, stdout=subprocess.PIPE).stdout
     size = 3 + W * H * 2
     count = len(data) // size
     if count != 60 * FPS or len(data) % size:

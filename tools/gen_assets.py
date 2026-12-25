@@ -111,12 +111,18 @@ def main():
     out += ["  {%s}," % r for r in rows] + ["};", ""]
     named = icons()
     out.append("enum { " + ", ".join("I_" + n for n in named) + ", I_COUNT };")
-    out.append("static const uint8_t ICONS[I_COUNT][288] = {")
+    out.append("/* One after the other, in runs along the rows: colour << 4 | pixels - 1. */")
+    out.append("static const uint8_t ICONS[] = {")
     for name, icon in named.items():
-        data = [icon.p[y][x] << 4 | icon.p[y][x + 1] for y in range(24) for x in range(0, 24, 2)]
-        out.append("  { /* %s */" % name)
-        out += ["    " + ",".join(map(str, data[i:i + 24])) + "," for i in range(0, 288, 24)]
-        out.append("  },")
+        data, pixels = [], [c for row in icon.p for c in row]
+        while pixels:
+            n = 1
+            while n < min(16, len(pixels)) and pixels[n] == pixels[0]:
+                n += 1
+            data.append(pixels[0] << 4 | n - 1)
+            del pixels[:n]
+        out.append("  /* %s */" % name)
+        out += ["  " + ",".join(map(str, data[i:i + 24])) + "," for i in range(0, len(data), 24)]
     out += ["};", ""]
     (ROOT / "src/assets.h").write_text("\n".join(out))
 

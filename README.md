@@ -16,11 +16,11 @@ A [60-second video](assets/preview.mp4) presents the principal functions.
 
 ## What it does
 
-- **Desktop**: overlapping windows that move, resize and close, pull-down menus, dialogs, icons. The menu bar shows the network, a card and the time.
-- **Cartridges**: lists the cartridges stored in the console's slots, shows their details and runs them.
+- **Desktop**: overlapping windows that move, resize, maximize, minimize and close, pull-down menus, dialogs, icons. The menu bar shows the network, a card and the time.
+- **Cartridges**: lists the cartridges stored in the console's slots with their own icons, shows their details and runs them.
 - **Disk**: up to eight documents of up to 12 KB each, kept in the console's save memory.
 - **SD Card**: lists and runs the cartridges in `PRG32/CARTS` of the microSD card, and opens the files of PRG32-OS's own folder.
-- **Cartridge Store**: the catalog of the console's Cartridge Store, with descriptions. It installs a game into the first empty slot or onto the card, and runs it.
+- **Cartridge Store**: the catalog of the console's Cartridge Store, with icons and descriptions. It installs a game into the first empty slot or onto the card, and runs it.
 - **Teletext**: a 40-column browser for teletext-like web sites, with colours, links and page numbers.
 - **Viewer**: text, BMP pictures, WAV and MOD details, the header of a `.prg32` file, and anything else in hexadecimal.
 - **Programs**: Notepad, Paint, Calculator, Clock, Puzzle, Key Caps (an on-screen keyboard), Control Panel.
@@ -40,6 +40,10 @@ A [60-second video](assets/preview.mp4) presents the principal functions.
 
 With a mouse connected, the arrow keys move the text cursor in Notepad. Ctrl+S saves, Ctrl+N starts a new document, Ctrl+O opens, Ctrl+I shows the details and Ctrl+W closes the window.
 
+## Windows
+
+The boxes on the right of the front window's title bar minimize it and maximize it; the box on the left closes it. In a maximized window the last box brings back the earlier size and place. A minimized window waits as a button along the bottom of the desktop: click it to bring the window back. A program of one size, such as the Calculator, stays that size in the middle of the maximized window.
+
 ## Teletext
 
 The start page offers four services: NOS Teletekst (Netherlands), SVT Text (Sweden), ARD Text (Germany) and the news of CBC Lite (Canada). Type three digits to open a page, use `<` and `>` for its neighbours, or choose a link. Backspace goes back. **Go to...** takes a page number or any web address; `https://` is added when it is missing.
@@ -56,6 +60,7 @@ These come from the firmware, not from PRG32-OS:
 
 - **On the card, a cartridge sees only `PRG32/CARTS` and its own folder**, `PRG32/DATA/org.riscv-prg32.prg32os/`.
 - **A card inserted later is found on request**: open the SD Card window or choose View > Refresh.
+- **Icons of stored cartridges come from the Cartridge Store.** The firmware does not let a cartridge read the icon inside another one, so PRG32-OS looks each visible cartridge up in the Store by name. This sends the names to the Store and needs the network. A cartridge the Store does not have shows the plain icon. Icons are not kept after PRG32-OS ends, and take about two seconds each to load. View > Refresh loads them again.
 - **The Store installs only into an empty slot.** To replace a game, use the console's SETUP.
 - **WAV and MOD files are described, not played.**
 - **There is no calendar clock**: the Clock counts from power-on until you set it.
@@ -88,7 +93,7 @@ The tests execute the real source against simulated firmware on a computer, unde
 
 ## Publishing
 
-`dist/prg32-os-store-1.2.0.zip` is a package ready for submission to the Cartridge Store. [Distribution](docs/distribution.md) explains how it is built and submitted.
+`dist/prg32-os-store-1.3.0.zip` is a package ready for submission to the Cartridge Store. [Distribution](docs/distribution.md) explains how it is built and submitted.
 
 ## Licence
 

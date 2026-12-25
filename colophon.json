@@ -1,7 +1,7 @@
 {
   "abi": "prg32-colophon-1.0",
   "title": "PRG32-OS",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "developer": {"name": "Raffaele Montella", "affiliation": "UniParthenope"},
   "authors": [],
   "license": "MIT",

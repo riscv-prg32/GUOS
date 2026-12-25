@@ -2,7 +2,7 @@
  * services, and the Cartridge Store. The firmware does one request at a time
  * and keeps its answer; both programs read it from there, in pieces. */
 #define WURL 160                              /* longest address kept, with the NUL */
-enum { N_NONE, N_PAGE, N_LIST, N_INSTALL };
+enum { N_NONE, N_PAGE, N_LIST, N_INSTALL, N_ICON };
 static uint8_t net_job, net_wait, net_body;   /* running; not accepted yet; whose answer the firmware holds */
 
 /* ---- Teletext: state ---- */
@@ -24,7 +24,7 @@ static const struct { char name[16], land[14], url[42]; uint8_t pages; } SITE[4]
 
 /* ---- Store: state ---- */
 #define SHELF 6
-static struct { char id[64], title[32], ver[16], sum[112]; uint8_t runs; } shelf[SHELF];
+static struct { char id[64], title[32], ver[16], sum[112]; uint8_t runs; } shelf[SHELF + 1];   /* the last: a search's */
 static int shelf_n, shop_page = 1, shop_pages, shop_sel, shop_slot, got_slot = -1;
 static char shop_msg[48];
 
@@ -51,13 +51,13 @@ static void net_begin(int job) {
 
 /* The answer, a byte at a time, through the file cache. */
 static uint32_t rd_base;
-static int rd_at, rd_n;
+static int rd_at, rd_n, rd_max = FILE_MAX;
 static void rd_open(void) { cache_vol = -1; rd_base = 0; rd_at = rd_n = 0; }
 static int getb(void) {
   if (rd_at >= rd_n) {
     rd_base += (uint32_t)rd_n;
     rd_at = 0;
-    rd_n = prg32_web_read(rd_base, CACHE, FILE_MAX);
+    rd_n = prg32_web_read(rd_base, CACHE, (uint32_t)rd_max);
     if (rd_n <= 0) { rd_n = 0; return -1; }
   }
   return CACHE[rd_at++];
@@ -454,6 +454,7 @@ static void app_web(win_t *w, int cw, int ch) {
   }
 }
 
+#include "png.h"
 /* ---- Cartridge Store ----
  * The catalog is JSON with far more in it than a list needs. This reads the
  * top-level strings of the objects in "games", and "pagination". */
@@ -474,26 +475,36 @@ static int json_string(char *d, int cap) {     /* after the opening quote; retur
   return c < 0 ? -1 : n;
 }
 static int json_number(int c) { int v = c - '0'; while ((c = peekb()) >= '0' && c <= '9') v = clampi(v * 10 + getb() - '0', 0, 9999); return v; }
-static int shop_read(void) {                   /* 1 when the catalog was complete */
+/* The catalog goes to the shelf; or, to find an icon, the id of the game called
+ * pic_name goes to pic_id. Returns 1 when the catalog was complete. */
+static int shop_read(int find) {
   static const char keys[8][15] = {"games", "pagination", "id", "title", "latest_version", "summary", "architectures", "pages"};
   char s[112];
-  int depth = 0, c, root = -1, field = -1, key;
+  int depth = 0, c, root = -1, field = -1, key, n = find ? SHELF : 0, end = find ? SHELF + 1 : SHELF, best = 0;
   uint32_t obj = 0;                            /* a bit for each open level: an object? */
   uint8_t want = 0;                            /* the next string is a key */
   rd_open();
-  shelf_n = 0;
-  shop_pages = 1;
+  if (!find) { shelf_n = 0; shop_pages = 1; }
   while ((c = getb()) >= 0) {
-    int entry = root == 0 && shelf_n < SHELF;
+    int entry = root == 0 && n < end;
     if (c == '{' || c == '[') {
       if (depth == 31) return 0;
       obj = obj << 1 | (c == '{');
       depth++;
       want = c == '{';
-      if (depth == 3 && entry && want) memset(&shelf[shelf_n], 0, sizeof shelf[0]);
+      if (depth == 3 && entry && want) memset(&shelf[n], 0, sizeof shelf[0]);
     } else if (c == '}' || c == ']') {
       if (!depth) return 0;
-      if (depth == 3 && entry && c == '}' && shelf[shelf_n].id[0]) shelf_n++;
+      if (depth == 3 && entry && c == '}' && shelf[n].id[0]) {
+        if (!find) shelf_n = ++n;
+        else {
+          const char *id = shelf[n].id;
+          int k = slen(id);
+          while (k && id[k - 1] != '.') k--;   /* org.example.the-game */
+          k = imax(same_name(pic_name, shelf[n].title), same_name(pic_name, id + k));
+          if (k > best) { best = k; set(pic_id, sizeof pic_id, id); }
+        }
+      }
       obj >>= 1;
       want = 0;
       if (!--depth) return 1;
@@ -506,14 +517,14 @@ static int shop_read(void) {                   /* 1 when the catalog was complet
         if (depth == 1) root = key;
         if (depth == 2 || depth == 3) field = key;
       } else if (depth == 3 && entry) {
-        if (field == 2 && slen(s) < 64) set(shelf[shelf_n].id, 64, s);
-        if (field == 3) set(shelf[shelf_n].title, 32, s);
-        if (field == 4 && slen(s) < 16) set(shelf[shelf_n].ver, 16, s);
-        if (field == 5) set(shelf[shelf_n].sum, sizeof shelf[0].sum, s);
-      } else if (depth == 4 && entry && field == 6 && seqi(s, "esp32c6")) shelf[shelf_n].runs = 1;
+        if (field == 2 && slen(s) < 64) set(shelf[n].id, 64, s);
+        if (field == 3) set(shelf[n].title, 32, s);
+        if (field == 4 && slen(s) < 16) set(shelf[n].ver, 16, s);
+        if (field == 5) set(shelf[n].sum, sizeof shelf[0].sum, s);
+      } else if (depth == 4 && entry && field == 6 && seqi(s, "esp32c6")) shelf[n].runs = 1;
     } else if (c >= '0' && c <= '9') {
       int v = json_number(c);
-      if (depth == 2 && root == 1 && field == 7) shop_pages = imax(1, v);
+      if (!find && depth == 2 && root == 1 && field == 7) shop_pages = imax(1, v);
     }
   }
   return 0;
@@ -568,17 +579,20 @@ static void app_store(int cw, int ch) {
   if (button(cw - 79, 1, 20, ">", 0) && shop_page < shop_pages) { shop_load(shop_page + 1); return; }
   if (button(cw - 58, 1, 56, "Refresh", 0)) { shop_load(shop_page); return; }
   for (int i = 0; i < shelf_n; i++) {
-    int y = 18 + i * 11, on = i == shop_sel;
-    if (pressed(0, y, cw, 11) && net_job != N_INSTALL) { shop_sel = i; got_slot = -1; shop_msg[0] = 0; }
-    if (on) fill(0, y, cw, 11, C_BLUE);
-    text_fit(6, y + 2, cw - 60, shelf[i].title, on ? C_WHITE : C_BLACK, 0);
-    text(cw - 6 - text_w(shelf[i].ver), y + 2, shelf[i].ver, on ? C_WHITE : C_DGREY);
+    int w = cw / 2, x = i % 2 * w, y = 18 + i / 2 * 27, on = i == shop_sel;
+    if (pressed(x, y, w, 27) && net_job != N_INSTALL) { shop_sel = i; got_slot = -1; shop_msg[0] = 0; }
+    if (on) fill(x, y, w, 27, C_BLUE);
+    cart_icon(x + 4, y + 1, 0, shelf[i].id);
+    paragraph(x + 32, y + 5, w - 34, 2, shelf[i].title, on ? C_WHITE : C_BLACK);
   }
-  fill(0, 85, cw, 1, C_BLACK);
-  if (shelf_n) paragraph(6, 89, cw - 12, 3, shelf[shop_sel].sum, C_BLACK);
-  text_fit(6, 119, cw - 12, shop_msg, busy || got_slot >= 0 ? C_DGREEN : C_RED, 0);
+  fill(0, 99, cw, 1, C_BLACK);
+  if (shelf_n) {
+    paragraph(6, 103, cw - 12, 3, shelf[shop_sel].sum, C_BLACK);
+    text(cw - 6 - text_w(shelf[shop_sel].ver), 133, shelf[shop_sel].ver, C_DGREY);
+  }
+  text_fit(6, 133, cw - 60, shop_msg, busy || got_slot >= 0 ? C_DGREEN : C_RED, 0);
   if (busy || !shelf_n) return;
-  if (!shelf[shop_sel].runs) { text(6, 132, "Not for this console.", C_RED); return; }
+  if (!shelf[shop_sel].runs) { text(6, 146, "Not for this console.", C_RED); return; }
   if (got_slot >= 0) { if (button(cw - 60, ch - 18, 54, "Run", 1)) launch(got_slot); return; }
   if (sd_ok && button(6, ch - 18, 100, "Put on SD card", 0)) { shop_get(1); return; }
   if (button(cw - 72, ch - 18, 66, "Install", 1)) shop_get(0);
@@ -590,6 +604,12 @@ static void net_done(int st) {
   net_job = N_NONE;
   net_body = st >= 0 ? (uint8_t)job : N_NONE;
   dirty = 1;
+  if (job == N_ICON) {
+    if (st < 0) { pic_key = 0; pic_wait = now + 30000; }   /* no network: later */
+    else if (st == 200 && !pic_id[0] && (shop_read(1), pic_id[0])) net_begin(N_ICON);
+    else pic_done(st == 200 && pic_id[0]);
+    return;
+  }
   if (job == N_PAGE) {
     if (st == 200) {
       char u[WURL];
@@ -609,7 +629,7 @@ static void net_done(int st) {
   if (job == N_LIST) {
     shop_msg[0] = 0;
     if (st != 200) net_error(st, shop_msg, sizeof shop_msg);
-    else if (!shop_read() && !shelf_n) set(shop_msg, sizeof shop_msg, "The Store's answer makes no sense.");
+    else if (!shop_read(0) && !shelf_n) set(shop_msg, sizeof shop_msg, "The Store's answer makes no sense.");
     else if (!shelf_n) set(shop_msg, sizeof shop_msg, "The Store is empty.");
     return;
   }
@@ -633,14 +653,23 @@ static void net_done(int st) {
 }
 static void net_poll(void) {
   int st;
-  if (net_job == N_NONE) return;
+  if (net_job == N_NONE) {
+    /* An icon can wait: not while Teletext still needs its page. */
+    if (pic_key && (int32_t)(now - pic_wait) >= 0 && !(net_body == N_PAGE && win[A_WEB].open)) net_begin(N_ICON);
+    return;
+  }
   if (net_wait) {
-    char u[48];
+    char u[WURL];
     if (net_job == N_PAGE) st = prg32_web_get(web_url);
     else if (net_job == N_INSTALL) st = prg32_store_install(shelf[shop_sel].id, shelf[shop_sel].ver, shop_slot);
     else {
-      set(u, sizeof u, "store:/api/games?limit=6&page=");
-      putn(u, sizeof u, (uint32_t)shop_page);
+      set(u, sizeof u, "store:/api/games");
+      if (net_job == N_LIST) { put(u, sizeof u, "?limit=6&page="); putn(u, sizeof u, (uint32_t)shop_page); }
+      else if (pic_id[0]) { put(u, sizeof u, "/"); put(u, sizeof u, pic_id); put(u, sizeof u, "/icon"); }
+      else {
+        put(u, sizeof u, "?limit=20&q=");
+        for (const char *s = pic_name; *s; s++) { put(u, sizeof u, "%"); puthex(u, sizeof u, (uint8_t)*s, 2); }
+      }
       st = prg32_web_get(u);
     }
     if (st == PRG32_WEB_ERR_BUSY) return;      /* the one before is still winding down: next frame */

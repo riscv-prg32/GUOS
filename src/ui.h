@@ -8,7 +8,8 @@
 
 /* Windows: one of each kind, so an index is an identity. */
 enum { A_CART, A_DISK, A_SD, A_INFO, A_VIEW, A_NOTE, A_PAINT, A_CALC, A_CLOCK, A_PANEL, A_PUZZLE, A_KEYS, A_ABOUT, A_STORE, A_WEB, A_COUNT };
-typedef struct { int16_t x, y, w, h; int32_t top; int16_t sel; uint8_t open, list; } win_t;
+enum { CLOSED, SHOWN, MINIMIZED };             /* win_t.open */
+typedef struct { int16_t x, y, w, h, back[4]; int32_t top; int16_t sel; uint8_t open, list, max; } win_t;   /* back: x..h from before max */
 static win_t win[A_COUNT];
 static uint8_t zord[A_COUNT];                 /* open windows, back to front */
 static int zn;
@@ -118,15 +119,22 @@ static void win_raise(int a) {
   if (i == zn) zn++;
   for (; i < zn - 1; i++) zord[i] = zord[i + 1];
   zord[zn - 1] = (uint8_t)a;
-  win[a].open = 1;
+  win[a].open = SHOWN;
   dirty = 1;
 }
-static void win_close(int a) {
+static void win_hide(int a, int how) {        /* CLOSED or MINIMIZED */
   int j = 0;
   for (int i = 0; i < zn; i++) if (zord[i] != a) zord[j++] = zord[i];
   zn = j;
-  win[a].open = 0;
+  win[a].open = (uint8_t)how;
   dirty = 1;
+}
+static void win_close(int a) { win_hide(a, CLOSED); }
+/* Fill the screen under the menu bar, or go back to a window. */
+static void win_zoom(win_t *w) {
+  if (w->max) memcpy(w, w->back, sizeof w->back);
+  else { memcpy(w->back, w, sizeof w->back); w->x = 0; w->y = BAR_H; w->w = W; w->h = H - BAR_H; }
+  w->max ^= 1;
 }
 static void win_place(win_t *w) {
   w->x = (int16_t)clampi(w->x, 20 - w->w, W - 20);
@@ -136,8 +144,9 @@ static void win_place(win_t *w) {
 static const int16_t GEOM[A_COUNT][4] = {
   {60, 18, 206, 150}, {60, 30, 206, 130}, {60, 42, 206, 130}, {60, 40, 200, 118}, {30, 16, 236, 170},
   {36, 22, 230, 140}, {44, 14, 232, 160}, {190, 40, 94, 116}, {206, 30, 86, 112}, {40, 30, 240, 134},
-  {110, 40, 98, 124}, {80, 104, 163, 87}, {54, 26, 212, 160}, {30, 22, 250, 166}, {13, 18, 294, 176}};
+  {110, 40, 98, 124}, {80, 104, 163, 87}, {54, 26, 212, 160}, {30, 15, 250, 180}, {13, 18, 294, 176}};
 static int resizable(int a) { return a <= A_SD || a == A_VIEW || a == A_NOTE; }
 static void win_reset(int a) {
+  win[a].max = 0;
   win[a].x = GEOM[a][0]; win[a].y = GEOM[a][1]; win[a].w = GEOM[a][2]; win[a].h = GEOM[a][3];
 }

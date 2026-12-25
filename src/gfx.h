@@ -1,9 +1,13 @@
 /* Drawing. PRG32-OS composes the whole screen in its own 4-bit framebuffer, with
  * a clip rectangle and an origin, then sends only the rows that changed to
  * the firmware, as one indexed sprite per run of rows. */
-static uint32_t fbw[W * H / 8];               /* two pixels a byte, left one high */
+/* The two are one block because the PNG reader (png.h) borrows it whole; the
+ * hashes have room to spare for a BMP's colours (apps_files.h). Whoever
+ * borrows the hashes sets blit_all. */
+static struct { uint32_t fb[W * H / 8], hash[256]; } vram;   /* two pixels a byte, left one high */
+#define fbw vram.fb
+#define row_hash vram.hash
 #define FB ((uint8_t *)fbw)
-static uint32_t row_hash[H];
 static uint8_t blit_all;
 static uint16_t pal565[16];
 static uint8_t glyph_l[95], glyph_w[95];      /* proportional metrics of FONT */
@@ -95,7 +99,11 @@ static void picture(int x, int y, int w, int h, const uint8_t *p, int stride, in
   for (int j = 0; j < h; j++, p += stride)
     for (int i = 0; i < w; i++) { int c = pget(p, i); if (c != skip) pixel(x + i, y + j, c); }
 }
-static void icon(int x, int y, int n) { picture(x, y, 24, 24, ICONS[n], 12, C_PINK); }
+static void icon(int x, int y, int n) {
+  const uint8_t *p = ICONS;
+  for (int at = n * -576; at < 576; p++)
+    for (int l = *p & 15; l >= 0; l--, at++) if (at >= 0 && *p >> 4 != C_PINK) pixel(x + at % 24, y + at / 24, *p >> 4);
+}
 
 static void blit(void) {
   static prg32_indexed_sprite_t s;

@@ -14,6 +14,27 @@ static const uint8_t RGB[16][3] = {
 
 #if defined(__riscv)
 #pragma GCC optimize("no-tree-loop-distribute-patterns") /* memset must not call itself */
+#pragma GCC optimize("ipa-pta", "conserve-stack", "no-move-loop-invariants", "no-tree-fre") /* smaller code */
+/* The cartridge is linked without relaxation, which leaves 8 bytes to a call.
+ * One jump reaches all of its 128 KB. */
+__asm__(".macro call a:req, b\n .ifb \\b\n jal \\a\n .else\n jal \\a, \\b\n .endif\n.endm\n.macro tail f:req\n j \\f\n.endm");
+/* What -msave-restore (build.sh) calls to begin and end a function: libgcc's
+ * routines, which a cartridge has to bring itself. s0..s(n-1) and ra. */
+__asm__(
+  "__riscv_save_12:\n addi sp,sp,-64\n li t1,0\n sw s11,12(sp)\n j 1f\n"
+  "__riscv_save_11:\n__riscv_save_10:\n__riscv_save_9:\n__riscv_save_8:\n addi sp,sp,-64\n li t1,-16\n"
+  "1: sw s10,16(sp)\n sw s9,20(sp)\n sw s8,24(sp)\n sw s7,28(sp)\n j 2f\n"
+  "__riscv_save_7:\n__riscv_save_6:\n__riscv_save_5:\n__riscv_save_4:\n addi sp,sp,-64\n li t1,-32\n"
+  "2: sw s6,32(sp)\n sw s5,36(sp)\n sw s4,40(sp)\n sw s3,44(sp)\n sw s2,48(sp)\n sw s1,52(sp)\n sw s0,56(sp)\n sw ra,60(sp)\n sub sp,sp,t1\n jr t0\n"
+  "__riscv_save_3:\n__riscv_save_2:\n__riscv_save_1:\n__riscv_save_0:\n"
+  " addi sp,sp,-16\n sw s2,0(sp)\n sw s1,4(sp)\n sw s0,8(sp)\n sw ra,12(sp)\n jr t0\n"
+  "__riscv_restore_12:\n lw s11,12(sp)\n addi sp,sp,16\n"
+  "__riscv_restore_11:\n__riscv_restore_10:\n__riscv_restore_9:\n__riscv_restore_8:\n"
+  " lw s10,0(sp)\n lw s9,4(sp)\n lw s8,8(sp)\n lw s7,12(sp)\n addi sp,sp,16\n"
+  "__riscv_restore_7:\n__riscv_restore_6:\n__riscv_restore_5:\n__riscv_restore_4:\n"
+  " lw s6,0(sp)\n lw s5,4(sp)\n lw s4,8(sp)\n lw s3,12(sp)\n addi sp,sp,16\n"
+  "__riscv_restore_3:\n__riscv_restore_2:\n__riscv_restore_1:\n__riscv_restore_0:\n"
+  " lw s2,0(sp)\n lw s1,4(sp)\n lw s0,8(sp)\n lw ra,12(sp)\n addi sp,sp,16\n ret\n");
 #endif
 void *memset(void *d, int v, size_t n) { uint8_t *p = d; while (n--) *p++ = (uint8_t)v; return d; }
 void *memcpy(void *d, const void *s, size_t n) { uint8_t *a = d; const uint8_t *b = s; while (n--) *a++ = *b++; return d; }

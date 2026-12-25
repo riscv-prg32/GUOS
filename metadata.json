@@ -2,7 +2,7 @@
   "abi": "prg32-metadata-1.0",
   "id": "org.riscv-prg32.prg32os",
   "title": "PRG32-OS",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "summary": "A GEOS-like graphical desktop for the ESP32-P4 console: windows, menus, cartridges from the console, the SD card and the Cartridge Store, a teletext browser and small programs.",
   "authors": [{"name": "Raffaele Montella", "affiliation": "UniParthenope"}],
   "tags": ["desktop", "gui", "windows", "mouse", "keyboard", "files", "teletext", "store", "esp32-p4"],

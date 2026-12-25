@@ -12,7 +12,7 @@ This document describes the design and the reasons behind it. The companion docu
 
 The design follows from five properties of a portable cartridge.
 
-1. **Memory is a single budget.** Code, constants and variables share 128 KB, and there is no heap. Version 1.2 leaves 224 bytes unused. Every addition must therefore be paid for by a simplification elsewhere.
+1. **Memory is a single budget.** Code, constants and variables share 128 KB, and there is no heap. Version 1.3 leaves 544 bytes unused. Every addition must therefore be paid for by a simplification elsewhere.
 2. **There is no C library.** The few primitives required are supplied in `base.h`. The absence of compiler support routines also excludes 64-bit division, which the calculator performs by shift and subtraction.
 3. **There are no relocations.** A static table must not contain pointers, so tables of strings are stored as two-dimensional arrays of characters.
 4. **The stack is small.** Cartridge code runs on the firmware's main task, whose stack is 3.5 KB. Large buffers are static.
@@ -26,6 +26,7 @@ The design follows from five properties of a portable cartridge.
 | `ui.h` | Events, widgets and the window list |
 | `dialog.h` | Modal dialogs |
 | `apps_files.h`, `apps_docs.h`, `apps_desk.h`, `apps_net.h` | Programs |
+| `png.h` | Cartridge icons: a PNG reader and a small cache |
 | `prg32os.c` | Pointer, menus, desktop, event routing and the three cartridge entry points |
 
 The firmware calls `prg32os_init` once, and `prg32os_update` and `prg32os_draw` about thirty times a second.
@@ -47,6 +48,8 @@ Each program is a single function that both draws its window and interprets its 
 There is one window of each kind, so an index suffices as its identity. An array records the order from back to front. The window in which a button was pressed retains the pointer until release, the wheel acts on the window beneath the pointer, and keys are delivered to the front window. The on-screen keyboard is an exception: when it is in front, its keys go to the window behind it.
 
 Version 1.2 revises the visual hierarchy. The front window carries a solid dark title bar and the others a grey one, a distinction that is easier to perceive at this resolution than the striped bars used previously. The menu bar reports the presence of a card and the state of the network, and the menus display the keyboard equivalents of their commands. The command *Next Window* (Ctrl+T) raises the rearmost window, so repeated use visits every window without a pointing device.
+
+Version 1.3 adds controls to minimize and maximize a window. A minimized window leaves the stacking order and is represented by a button at the lower edge of the desktop. A maximized window remembers its former geometry, and nothing behind it is painted. Programs with a fixed layout are centred rather than stretched.
 
 ### 4.3 Unification of input devices
 
@@ -85,9 +88,21 @@ Several European broadcasters continue to publish teletext as simple web pages. 
 
 The catalogue is requested six entries at a time. A streaming reader of JSON extracts the few fields required and discards the remainder, which amounts to several kilobytes for each game. Installation is delegated to the firmware, which verifies the cartridge and writes it to the first empty slot or to the card.
 
+### 7.3 Cartridge icons
+
+The Store supplies the icon of a game as a PNG image of arbitrary size, and the ABI offers no means of reading the icon embedded in a stored cartridge. PRG32-OS therefore obtains both from the Store. A stored cartridge is known only by its name, so the catalogue is searched for it first. Names are compared by letters and digits alone; an identical name takes precedence over one that merely begins alike.
+
+Requests originate in the drawing pass: an icon that is drawn and not available is asked for, one at a time and the front window first, and only while no other program requires the connection. Sixteen icons are retained, and the one unused for longest is replaced.
+
+The decoder needs a window of 32 KB, which the cartridge cannot spare. It borrows the framebuffer, since the scene is repainted in full afterwards, and places its tables in the file cache. Each icon is averaged to 24x24 pixels and reduced to the sixteen colours of the desktop.
+
+### 7.4 Economies of code
+
+The space for these functions was obtained from the machine code. The kit links without relaxation, so an ordinary call occupies eight bytes; a macro in `base.h` replaces it by a single jump, which spans the whole cartridge. The entry and exit sequences of functions are shared (`-msave-restore`), and the built-in icons are stored as runs of equal pixels.
+
 ## 8. Security considerations
 
-Web connections are encrypted and authenticated by the firmware. A cartridge has access only to its own folder on the card and to the directory of cartridges. Installation never overwrites an occupied slot. The browser executes no scripts, stores no cookies and submits no forms.
+Web connections are encrypted and authenticated by the firmware. A cartridge has access only to its own folder on the card and to the directory of cartridges. Installation never overwrites an occupied slot. The names of visible stored cartridges are sent to the Cartridge Store in order to find their icons. Images are treated as untrusted: every length, distance and size is checked, and damaged files are part of the tests. The browser executes no scripts, stores no cookies and submits no forms.
 
 ## 9. Limitations
 

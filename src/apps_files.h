@@ -46,6 +46,11 @@ static void label(int x, int y, const char *s, int on) {
 
 static void launch(int slot);
 static void launch_card(int idx);
+static void cart_icon(int x, int y, const char *name, const char *id);   /* png.h */
+/* A slot shows its cartridge's own icon; PRG32-OS knows its own. */
+static void file_icon(int x, int y, fref f) {
+  if (f.vol != V_CART) icon(x, y, kind_icon(f)); else if (f.idx == own_slot) icon(x, y, I_CHIP); else cart_icon(x, y, file_name(f), 0);
+}
 static void view_open(fref f) {
   vf = f;
   set(vname, sizeof vname, file_name(f));
@@ -103,7 +108,7 @@ static void app_files(int a, int cw, int ch) {
       if (a != V_CART) { s[0] = 0; putsize(s, sizeof s, file_size(f)); text(cw - 14 - text_w(s), y + 2, s, c); }
     } else {
       if (on) fill(x + CELL / 2 - 14, y, 28, 26, C_NAVY);
-      icon(x + CELL / 2 - 12, y + 1, own ? I_CHIP : kind_icon(f));
+      file_icon(x + CELL / 2 - 12, y + 1, f);
       label(x, y + 27, file_name(f), on);
     }
   }
@@ -113,7 +118,7 @@ static void row(int y, const char *k, const char *v) { text(8, y, k, C_DGREY); t
 static void app_info(int cw, int ch) {
   char s[40];
   fill(0, 0, cw, ch, C_WHITE);
-  icon(6, 4, kind_icon(info_ref));
+  file_icon(6, 4, info_ref);
   text_fit(38, 6, cw - 44, file_name(info_ref), C_BLACK, 0);
   text_fit(39, 6, cw - 45, file_name(info_ref), C_BLACK, 0);
   if (info_ref.vol == V_CART) {
@@ -209,8 +214,9 @@ static int to_palette(int r, int g, int b, int x, int y) {
 /* Decode an uncompressed BMP into a PIC_W x PIC_H canvas, scaled down to
  * fit when it is larger. Returns 0 for a file that is not one. */
 static int bmp_decode(fref f, uint8_t *out) {
-  static uint8_t pal[1024];
+  uint8_t *pal = (uint8_t *)row_hash;
   int n;
+  blit_all = 1;
   const uint8_t *h = fptr(f, 0, 54, &n);
   if (n < 54 || h[0] != 'B' || h[1] != 'M') return 0;
   uint32_t data = rd32(h + 10), hs = rd32(h + 14), used = rd32(h + 46), comp = rd32(h + 30);
@@ -223,7 +229,7 @@ static int bmp_decode(fref f, uint8_t *out) {
   if (stride > FILE_MAX) return 0;
   if (bpp <= 8) {
     int count = used && used < 256 ? (int)used : 1 << bpp;
-    memset(pal, 0, sizeof pal);
+    memset(pal, 0, sizeof row_hash);
     h = fptr(f, 14 + hs, count * 4, &n);
     memcpy(pal, h, (size_t)n);
   }

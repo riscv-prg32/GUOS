@@ -1,6 +1,7 @@
 /* The preview video's film: the real PRG32-OS source on the host harness of
  * tests/host/host.c, driven by a script, 1800 frames at 30 a second.
- *   film SITE.html GAMES1.json GAMES2.json > frames
+ *   film SITE.html GAMES1.json GAMES2.json GAMES.json ICONS > frames
+ * GAMES.json is the whole catalog, ICONS a directory with an icon for each id.
  * Each frame is one byte (caption), one byte (note played, 0 none), one byte
  * (its length in 10 ms) and 320x200 RGB565 pixels, low byte first.
  * make_preview.py turns them into preview.mp4. */
@@ -9,7 +10,8 @@
 
 #define FRAMES 1800
 static int frames, caption, note_now, note_len;
-static uint8_t *files[3];
+static uint8_t *files[4];
+static const char *icon_dir;
 static const char SITE_URL[] = "riscv-prg32.github.io/website/";
 
 static void on_note(int n, int ms) { note_now = n; note_len = ms / 10; }
@@ -22,8 +24,19 @@ static uint8_t *load(const char *p) {
   return b;
 }
 static int real_page(const char *u) {
-  web_wait = 20;                                /* two thirds of a second, as on the console */
-  web_answer((const char *)files[strstr(u, "/api/games") ? (strstr(u, "page=2") ? 2 : 1) : 0]);
+  const char *id = strstr(u, "/api/games/"), *end = strstr(u, "/icon");
+  if (id && end) {
+    static uint8_t b[1 << 18];
+    char p[512];
+    snprintf(p, sizeof p, "%s/%.*s", icon_dir, (int)(end - id - 11), id + 11);
+    FILE *f = fopen(p, "rb");
+    int n = f ? (int)fread(b, 1, sizeof b, f) : 0;
+    if (f) fclose(f);
+    web_wait = 5; web_bytes(b, n);
+    return 1;
+  }
+  web_wait = strstr(u, "&q=") ? 2 : 20;         /* two thirds of a second, as on the console; less for icons */
+  web_answer((const char *)files[strstr(u, "&q=") ? 3 : strstr(u, "/api/games") ? (strstr(u, "page=2") ? 2 : 1) : 0]);
   return 1;
 }
 static void step(void) {
@@ -66,8 +79,9 @@ static void dip(int c) { in(A_PAINT, 10 + c * 14, 134, 7); }
 static void pour(int x, int y) { tap_at(win[A_PAINT].x + 1 + CX + x, win[A_PAINT].y + TITLE_H + CY + y, 7); }
 
 int main(int c, char **v) {
-  if (c < 4) return 2;
-  for (int i = 0; i < 3; i++) files[i] = load(v[i + 1]);
+  if (c < 6) return 2;
+  for (int i = 0; i < 4; i++) files[i] = load(v[i + 1]);
+  icon_dir = v[5];
   srand(7);
   page_hook = real_page; note_hook = on_note; new_game = "Breakout";
   fill_card();
@@ -85,7 +99,9 @@ int main(int c, char **v) {
   twice(DESK[1].x + 26, DESK[1].y + 14, 14); hold(4);
   go(win[A_DISK].x + 110, win[A_DISK].y + 6, 10); pull(130, 74, 20);
   go(win[A_DISK].x + win[A_DISK].w - 5, win[A_DISK].y + win[A_DISK].h - 5, 10); pull(win[A_DISK].x + 165, win[A_DISK].y + 105, 14);
-  choose(3, 7); hold(12); choose(3, 4);
+  win_t *d = &win[A_DISK];
+  tap_at(d->x + d->w - 13, d->y + 6, 8); hold(18); tap_at(d->x + d->w - 13, d->y + 6, 8); hold(6);
+  tap_at(d->x + d->w - 25, d->y + 6, 6); hold(10); tap_at(30, H - 8, 10); hold(8); command(M_CLOSEALL);
   until(17); caption = 3;                       /* 17: teletext */
   twice(DESK[4].x + 28, DESK[4].y + 14, 12); hold(28);
   in(A_WEB, 100, 8, 12); hold(5); keys(SITE_URL, 2); hold(5); keys("\n", 40);
@@ -95,8 +111,8 @@ int main(int c, char **v) {
   caption = 4;                                  /* 28: the Store */
   twice(DESK[3].x + 26, DESK[3].y + 14, 12); hold(26);
   in(A_STORE, 178, 8, 10); hold(30); in(A_STORE, 157, 8, 6); hold(26);
-  in(A_STORE, 60, 78, 12); hold(20);
-  in(A_STORE, win[A_STORE].w - 40, 139, 12); hold(34);
+  in(A_STORE, 180, 80, 12); hold(20);
+  in(A_STORE, win[A_STORE].w - 40, 155, 12); hold(34);
   until(37); tap_at(win[A_STORE].x + 12, win[A_STORE].y + 6, 10);
   caption = 5;                                  /* 37: the card */
   twice(DESK[2].x + 26, DESK[2].y + 14, 12); hold(16);

@@ -31,7 +31,7 @@ static const char README[] =
   "PRG32-OS is a small graphical desktop for the PRG32 console. It is a cartridge that runs on top of the PRG32 firmware.\n\n"
   "POINTER\nMove it with a USB mouse, the stick or the arrow keys. Click with the left button, A or Space. "
   "Open with a double click, the right button, B or Enter. Tab jumps to the next control. "
-  "Drag a window by its title bar and resize it by its lower right corner. Ctrl+T brings up the next one.\n\n"
+  "Drag a window by its title bar and resize it by its lower right corner. The boxes on the right of the bar minimize it to the bottom of the screen and maximize it. Ctrl+T brings up the next one.\n\n"
   "CARTRIDGES\nThe Cartridges window shows the console's slots. Open one to run it: it replaces PRG32-OS. "
   "To come back, hold A+B+Down for two seconds. The console restarts: if Setup opens, choose Run Cartridge, then PRG32-OS.\n\n"
   "DISK\nEight documents of up to 12 KB in the console's save memory. They stay when the power goes.\n\n"

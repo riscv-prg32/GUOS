@@ -6,13 +6,13 @@ A program is reusable by others only if its artefacts can be reconstructed from 
 
 ## 2. The cartridge
 
-`build.sh` compiles the source with the PRG32 development kit and appends the metadata, the colophon, the icon and a screenshot. The result is `dist/prg32-os-esp32p4.prg32`. The architecture recorded in the file is `esp32c6`, which is the kit's designation for the RISC-V format shared by both PRG32 boards. The program itself is intended for the ESP32-P4.
+`build.sh` compiles the source to assembly with the options of the PRG32 development kit and a few that reduce its size, has the kit assemble and link it, and appends the metadata, the colophon, the icon and a screenshot. The result is `dist/prg32-os-esp32p4.prg32`. The architecture recorded in the file is `esp32c6`, which is the kit's designation for the RISC-V format shared by both PRG32 boards. The program itself is intended for the ESP32-P4.
 
 ## 3. The preview video
 
 `tools/preview/make_preview.py` produces `assets/preview.mp4`, of exactly sixty seconds at thirty frames per second. The console can export still images but not a continuous recording, so the video is generated on a computer. The method compiles the unmodified source of PRG32-OS against the test harness and operates it by means of a script (`tools/preview/film.c`). Every pixel within the display is therefore drawn by the program itself.
 
-The surroundings are partly simulated, and a viewer should be aware of the difference. The cartridge slots, the card and the installation of a game are stand-ins, and the delay of the network is fixed. The web page and the Store's catalogue are authentic, retrieved from the PRG32 site and the public Store. The captions below the display are added afterwards, and the sounds reproduce the notes requested by the interface.
+The surroundings are partly simulated, and a viewer should be aware of the difference. The cartridge slots, the card and the installation of a game are stand-ins, and the delay of the network is fixed. The web page, the Store's catalogue and the icons are authentic, retrieved from the PRG32 site and the public Store. The captions below the display are added afterwards, and the sounds reproduce the notes requested by the interface.
 
 ## 4. The Store package
 
@@ -32,7 +32,7 @@ Publication is a separate and deliberate act. It requires an account on the Stor
 
 ```sh
 cd ../PRG32
-python3 -m prg32 store publish-bundle ../PRG32-OS/dist/prg32-os-store-1.2.0.zip --store-url URL --token TOKEN
+python3 -m prg32 store publish-bundle ../PRG32-OS/dist/prg32-os-store-1.3.0.zip --store-url URL --token TOKEN
 ```
 
 ## 5. A note on compatibility

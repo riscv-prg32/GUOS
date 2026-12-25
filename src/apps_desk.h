@@ -200,7 +200,7 @@ static void app_about(int cw, int ch) {
   fill(0, 0, cw, ch, C_WHITE);
   fill(0, 0, cw, 32, C_NAVY);
   icon(8, 4, I_CHIP);
-  bold_mid(30, 6, cw - 30, "PRG32-OS 1.2", C_WHITE);
+  bold_mid(30, 6, cw - 30, "PRG32-OS 1.3", C_WHITE);
   text_mid(30, 18, cw - 30, "The desktop of PRG32", C_YELLOW);
   s[0] = 0; putn(s, sizeof s, (uint32_t)cart_n); put(s, sizeof s, " cartridges stored"); row(38, "Slots", s);
   s[0] = 0; putsize(s, sizeof s, caps.app_quota > caps.app_used ? caps.app_quota - caps.app_used : 0); put(s, sizeof s, " free"); row(49, "Disk", s);

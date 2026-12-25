@@ -2,7 +2,8 @@
  * slots, pointer and keys in memory), under sanitizers.
  *   host test [dir]    scripted use with checks; writes PPM screens to dir
  *   host fuzz N SEED   N frames of random input
- *   host page URL FILE DIR   a saved web page in the Teletext window */
+ *   host page URL FILE DIR   a saved web page in the Teletext window
+ *   host icon FILE           a PNG as the desktop shows it, 24x24 colour numbers */
 #include <stdio.h>
 #include <stdlib.h>
 #include <stdarg.h>
@@ -12,6 +13,7 @@
 #undef memset
 #undef memcpy
 #include <string.h>
+#include "icons.h"
 
 static uint16_t screen[H][W];
 static uint32_t t_ms = 1000, buttons;
@@ -86,12 +88,25 @@ static uint8_t *web_p;
 static int web_n, web_st = -1, web_wait, web_busy, web_gets, web_garbage, store_rc = 200, store_slot = -9, slots_used = 9;
 int prg32_cart_card_list(uint32_t i, char *n, uint32_t cap) { if (!card_on) return -1; if (i > 1) return -3; snprintf(n, cap, "%s", CARTS[i]); return 50000 + (int)i; }
 int prg32_cart_card_run(const char *n) { if (!card_on) return -1; if (!strcmp(n, CARTS[1])) return PRG32_SD_ERR_INVALID; snprintf(card_ran, sizeof card_ran, "%s", n); return 0; }
-static void web_answer(const char *text) { free(web_p); web_n = (int)strlen(text); web_p = malloc((size_t)web_n + 1); memcpy(web_p, text, (size_t)web_n); }
+static void web_bytes(const void *p, int n) { free(web_p); web_n = n; web_p = malloc((size_t)n + 1); memcpy(web_p, p, (size_t)n); }
+static void web_answer(const char *text) { web_bytes(text, (int)strlen(text)); }
+static char searched[64];                       /* the last game looked for, to find its icon */
+static int icon_gets;
 static int (*page_hook)(const char *u);         /* tools/preview/film.c: real pages, beeps, names */
 static void (*note_hook)(int note, int ms);
 static const char *new_game = "New Game";
+static int web_down;
 static void web_page_text(const char *u) {
   if (page_hook && page_hook(u)) return;
+  if (strstr(u, "/icon") && !web_garbage) {      /* one of the three, by the id's last letter; none for ...x */
+    int k = strstr(u, "/icon")[-1];
+    icon_gets++;
+    if (k == 'x') { web_st = 404; web_answer("none"); }
+    else if (k % 3 == 0) web_bytes(PNG_PALETTE, sizeof PNG_PALETTE);
+    else if (k % 3 == 1) web_bytes(PNG_RGBA, sizeof PNG_RGBA);
+    else web_bytes(PNG_RGB, sizeof PNG_RGB);
+    return;
+  }
   static char b[60000];
   const char *q = strstr(u, "webtekst?p=");
   int n = 0;
@@ -105,7 +120,15 @@ static void web_page_text(const char *u) {
     for (int i = 0; i < 6; i++) ADD("<span class=\"cyan\"> Story number %d </span><span class=\"yellow\">........... <a class=\"yellow\" href=\"/webtekst?p=%d\">%d</a></span>\n", i, 110 + i, 110 + i);
     ADD("%40s\n plain page 345 &eacute;t\351 &#233; &lt;&gt;\n<span class=\"bg-blue\">%40s</span>\n</pre><p>after</p></body>", "", "");
   } else if (strstr(u, "/none")) { web_st = 404; ADD("<h1>gone</h1>"); }
-  else if (strstr(u, "/api/games")) {
+  else if (strstr(u, "&q=")) {                  /* a search: a namesake that only begins alike, the game, another */
+    const char *s = strstr(u, "&q=") + 3;
+    int k = 0;
+    for (unsigned v; k < 63 && sscanf(s, "%%%2x", &v) == 1; s += 3) searched[k++] = (char)v;
+    searched[k] = 0;
+    ADD("{\"featured\":[{\"id\":\"wrong.one\",\"title\":\"%s\"}],\"games\":[", searched);
+    if (strcmp(searched, "spiriti")) ADD("{\"id\":\"org.test.%s-deluxex\",\"title\":\"%s: Deluxe\"},{\"id\":\"org.test.%s\",\"title\":\"%s!\"},", searched, searched, searched, searched);
+    ADD("{\"id\":\"org.test.other\",\"title\":\"Other\"}],\"pagination\":{\"pages\":9}}");
+  } else if (strstr(u, "/api/games")) {
     int page = atoi(strstr(u, "page=") + 5), count = page == 3 ? 2 : 6;
     ADD("{\"featured\":[{\"id\":\"wrong.one\",\"title\":\"Wrong\",\"latest_version\":\"9\"}],\"games\":[");
     for (int i = 0; i < count; i++)
@@ -123,9 +146,9 @@ static void web_page_text(const char *u) {
 int prg32_web_get(const char *u) {
   if (strncmp(u, "http://", 7) && strncmp(u, "https://", 8) && strncmp(u, "store:/", 7)) return PRG32_WEB_ERR_URL;
   if (web_busy) { web_busy--; return PRG32_WEB_ERR_BUSY; }
-  web_gets++; web_st = 200; web_wait = 2;
+  web_gets++; web_st = web_down ? PRG32_WEB_ERR_CONNECT : 200; web_wait = 2;
   snprintf(web_at, sizeof web_at, "%s", u);
-  if (!card_ran[63]) web_page_text(u);
+  if (!card_ran[63] && !web_down) web_page_text(u);
   return 0;
 }
 int prg32_web_status(void) { return web_st == -1 ? -1 : web_wait > 0 ? (web_wait--, 0) : web_st; }
@@ -223,6 +246,7 @@ static void open_card(const char *n) {
   run(2);
 }
 
+static int pic_ok_for(const char *s);
 static int seen(int r, int c, const char *s) { return !memcmp(cell_ch[r] + c, s, strlen(s)); }
 static void cell(int r, int c) { win_t *w = &win[A_WEB]; click(w->x + 2 + c * MONO + 3, w->y + TITLE_H + 17 + r * 8 + 4); run(5); }
 static void net(void) {
@@ -260,10 +284,11 @@ static void net(void) {
   win_close(A_WEB); open2(294, 160); run(5); CHECK(front() == A_STORE && shelf_n == SHELF && shop_pages == 3); shot("27-store");
   CHECK(!strcmp(shelf[2].id, "org.test.game-12") && !strcmp(shelf[2].ver, "1.2.0") && !strcmp(shelf[2].title, "Game 2 of page 1") && !strncmp(shelf[2].sum, "A \"small\" game e with", 21));
   CHECK(shelf[0].runs && !shelf[5].runs);
+  run(60); CHECK(pic_ok_for("org.test.game-10") && pic_ok_for("org.test.game-15") && pget(FB + (win[A_STORE].y + TITLE_H + 24) * W / 2, win[A_STORE].x + 1 + 8) == C_RED); shot("27b-store-icons");
   win_t *g = &win[A_STORE];
   click(g->x + 181, g->y + TITLE_H + 8); run(5); CHECK(shop_page == 2 && !strcmp(shelf[0].id, "org.test.game-20"));
   shop_load(3); run(5); CHECK(shelf_n == 2);
-  click(g->x + 40, g->y + TITLE_H + 34); CHECK(shop_sel == 1);
+  click(g->x + 160, g->y + TITLE_H + 34); CHECK(shop_sel == 1);
   click(g->x + g->w - 40, g->y + g->h - 12); CHECK(net_job == N_INSTALL); launch(0); CHECK(launched != 0 && dlg.kind == D_ALERT); type("\n");
   run(6); CHECK(store_slot == 9 && got_slot == 9 && cart_n == 10); shot("28-installed");
   click(g->x + g->w - 40, g->y + g->h - 12); CHECK(launched == 9);
@@ -273,6 +298,68 @@ static void net(void) {
   open_app(A_WEB); int gets = web_gets; w->top = 0; run(2); CHECK(web_ok && web_gets == gets);
   click(w->x + w->w - 6, w->y + w->h - 7); run(5); CHECK(web_gets == gets + 1 && web_ok && w->top == 2);
   shot("30-both");
+}
+/* The windows' own controls: minimize, maximize, back to a window. */
+static void bar(int a, int right) { click(win[a].x + win[a].w - right, win[a].y + 6); }
+static void windows(void) {
+  win_t *w = &win[A_CART];
+  click(w->x + w->w - 13, w->y + 6); CHECK(w->max && w->x == 0 && w->y == BAR_H && w->w == W && w->h == H - BAR_H); shot("31-maximized");
+  drag(100, 18, 150, 80); CHECK(w->x == 0 && w->max);              /* it stays */
+  drag(W - 4, H - 4, 200, 150); CHECK(w->w == W);
+  desk_sel = -1; click(28, 30); CHECK(front() == A_CART && desk_sel < 0);         /* the desktop is not under it */
+  bar(A_CART, 13); CHECK(!w->max && w->x == GEOM[A_CART][0] && w->y == GEOM[A_CART][1] && w->w == GEOM[A_CART][2] && w->h == GEOM[A_CART][3]);
+  bar(A_CART, 25); CHECK(w->open == MINIMIZED && zn == 0); shot("32-minimized");
+  command(M_CALC); bar(A_CALC, 25); command(M_NOTE); run(1);
+  type("\t"); CHECK(zn == 1);
+  click(100, H - 8); CHECK(win[A_CALC].open == SHOWN && front() == A_CALC && w->open == MINIMIZED);   /* the second waiting */
+  /* a program of one size keeps it, in the middle, and works there */
+  bar(A_CALC, 13); CHECK(win[A_CALC].max); type("c"); click(114 + 5 + 9, 12 + 13 + 36 + 22 + 16 + 7); shot("33-calculator-max"); CHECK(cur == 7 * (int64_t)UNIT);
+  bar(A_CALC, 13); type("c");
+  /* boxes a window behind does not show do nothing but raise it */
+  win_raise(A_NOTE); win[A_CALC].x = 200; win[A_CALC].y = 150; run(1); CHECK(front() == A_NOTE);
+  bar(A_CALC, 25); CHECK(front() == A_CALC && win[A_CALC].open == SHOWN);
+  click(20, H - 8); CHECK(front() == A_CART);
+  bar(A_CART, 25); command(M_CLOSEALL); CHECK(!zn && w->open == CLOSED && !win[A_CALC].open);
+  command(M_CLEAN); note_new(); command(M_CARTS); run(1);
+}
+static int pic_find(const char *s) { uint32_t k = 5381; while (*s) k = k * 33 + (uint8_t)*s++; for (int i = 0; i < PICS; i++) if (pics[i].key == (k | 1)) return i; return -1; }
+static int pic_ok_for(const char *s) { int i = pic_find(s); return i >= 0 && pics[i].ok; }
+static int decode(const void *p, int n, uint8_t *px) { web_bytes(p, n); web_st = 200; return png_read(px); }
+static void icons(void) {
+  uint8_t px[288];
+  /* names: spelling does not count, a beginning counts less than the whole */
+  CHECK(same_name("the-nuthacker", "The Nuthacker") == 2 && same_name("Pompeii", "Pompeii: The Last Song") == 1 && !same_name("Pong", "Poing") && !same_name("ab", "abc") && !same_name("pong-c", "Pong"));
+  CHECK(decode(PNG_PALETTE, sizeof PNG_PALETTE, px) && pget(px, 0) == C_RED && pget(px, 12) == C_BLUE && pget(px + 23 * 12, 11) == C_RED && pget(px + 23 * 12, 12) == C_PINK && pget(px + 11 * 12, 23) == C_BLUE);
+  CHECK(decode(PNG_RGBA, sizeof PNG_RGBA, px) && pget(px, 11) == C_RED && pget(px + 12 * 12, 12) == C_PINK && pget(px + 11 * 12, 12) == C_BLUE);
+  CHECK(decode(PNG_RGB, sizeof PNG_RGB, px) && pget(px, 11) == C_RED && pget(px + 12 * 12, 12) == C_BLACK);
+  for (int n = 0; n < (int)sizeof PNG_RGB - 24; n++) CHECK(!decode(PNG_RGB, n, px));   /* cut short; what is after the picture may be missing */
+  static uint8_t b[sizeof PNG_PALETTE];
+  for (int i = 0; i < 3000; i++) {             /* damaged: any answer, no crash */
+    int k = i % 3, n = k == 0 ? (int)sizeof PNG_PALETTE : k == 1 ? (int)sizeof PNG_RGBA : (int)sizeof PNG_RGB;
+    memcpy(b, k == 0 ? PNG_PALETTE : k == 1 ? PNG_RGBA : PNG_RGB, (size_t)n);
+    for (int j = 0; j < 1 + i % 4; j++) b[8 + rand() % (n - 8)] = (uint8_t)rand();
+    decode(b, n, px);
+  }
+  CHECK(rd_max == FILE_MAX);
+  /* the Cartridges window looks its games up, one at a time */
+  memset(pics, 0, sizeof pics); pic_key = 0; net_body = N_NONE;
+  while (zn) win_close(front());
+  win[A_CART].top = 0; win[A_CART].list = 0; open_app(A_CART); run(120);
+  CHECK(pic_ok_for("the-nuthacker") && pic_ok_for("Skipass Madness") && pic_find("spiriti") >= 0 && !pic_ok_for("spiriti")); shot("34-cart-icons");
+  int gets = icon_gets; run(120); CHECK(icon_gets == gets && !pic_key);   /* once each */
+  win_zoom(&win[A_CART]); run(60); shot("35-cart-icons-max"); CHECK(pic_ok_for("Soccer") && pic_find("PRG32-OS") < 0);
+  win_zoom(&win[A_CART]);
+  /* the front window's icons come first */
+  shelf_n = 0; shop_page = 1; open_app(A_STORE); run(20); command(M_REFRESH); icon_gets = 0;
+  int all = 0;
+  for (int i = 0; i < 200 && all < SHELF; i++) { run(1); all = 0; for (int k = 0; k < SHELF; k++) all += pic_ok_for(shelf[k].id); }
+  CHECK(all == SHELF && icon_gets <= SHELF + 1);   /* one may have been on its way */
+  win_close(A_STORE);   /* one may have been on its way */
+  /* no network: the plain icon, and another try later; Teletext keeps its page */
+  command(M_REFRESH); int g0 = web_gets; web_down = 1; run(60); CHECK(!pic_ok_for("the-nuthacker") && web_gets <= g0 + 1);
+  web_down = 0; run(1000); CHECK(pic_ok_for("the-nuthacker"));
+  open_app(A_WEB); web_typed("example.org/"); run(10); CHECK(web_ok); command(M_REFRESH); g0 = web_gets; run(60); CHECK(web_gets == g0 && net_body == N_PAGE);
+  win_close(A_WEB); run(60); CHECK(web_gets > g0);
 }
 static void test(void) {
   fill_card();
@@ -398,6 +485,11 @@ static void test(void) {
   for (int i = 0; i < 4; i++) CHECK(!hnd[i].used);
   note_new();
   net();
+  slots_used = 9; scan_carts();
+  icons();
+  while (zn) win_close(front());
+  command(M_CLEAN); win_raise(A_CART);
+  windows();
 }
 static void fuzz(int n) {
   fill_card();
@@ -419,6 +511,7 @@ static void fuzz(int n) {
     if (r == 69) store_rc = rand() % 2 ? 200 : -(rand() % 9) - 1;
     if (r == 70) web_busy = rand() % 3;
     if (r == 71) open_app(rand() % 2 ? A_WEB : A_STORE);
+    if (r == 73 && zn) { if (rand() % 3) win_zoom(&win[front()]); else win_hide(front(), MINIMIZED); }
     if (r == 72 && !installing()) { char u[40]; snprintf(u, sizeof u, rand() % 2 ? "teletekst-data.nos.nl/webtekst?p=%d" : "example.org/%d", rand() % 900); web_typed(u); }
     if (i % 1000 == 0) slots_used = 9 + rand() % 24;
     if (i % 50000 == 0) t_ms += 1000;
@@ -436,6 +529,15 @@ int main(int c, char **v) {
     printf("%d lines, %d links\n", web_lines, links);
     for (int i = 0; i < 3; i++) { char n[8] = "page0"; n[4] = (char)('0' + i); shot(n); click(win[A_WEB].x + win[A_WEB].w - 6, win[A_WEB].y + win[A_WEB].h - 26); }
     return 0;
+  }
+  if (c > 2 && !strcmp(v[1], "icon")) {
+    static uint8_t b[1 << 18];
+    uint8_t px[288];
+    FILE *f = fopen(v[2], "rb");
+    int n = (int)fread(b, 1, sizeof b, f), ok; fclose(f);
+    gfx_init(); ok = decode(b, n, px);
+    for (int i = 0; ok && i < 576; i++) printf("%x", pget(px, i));
+    return !ok;
   }
   out = c > 2 ? v[2] : 0;
   test();

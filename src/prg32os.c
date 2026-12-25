@@ -8,6 +8,7 @@
  *   vol.h   cartridge slots, documents, SD files
  *   ui.h    events, widgets, windows   dialog.h  modal dialogs
  *   apps_files.h, apps_docs.h, apps_desk.h, apps_net.h       the programs
+ *   png.h   cartridge icons
  *   prg32os.c  pointer, menus, desktop, and the three cartridge entries
  * docs/architecture.md explains the design.
  */
@@ -157,7 +158,7 @@ static int menu_on(int id) {
     case M_INFO: return f.idx >= 0;
     case M_DELETE: return f.idx >= 0 && (f.vol == V_DISK || f.vol == V_SD);
     case M_NEW: case M_SAVE: case M_SAVEAS: return a == A_NOTE || a == A_PAINT;
-    case M_CLOSE: case M_CLOSEALL: return a >= 0;
+    case M_CLOSE: return a >= 0;
     case M_NEXT: return zn > 1;
     case M_ICONS: case M_LIST: return files_front() >= 0;
   }
@@ -271,7 +272,7 @@ static void command(int id) {
       break;
     case M_CLOSE: win_close(a); break;
     case M_ICONS: case M_LIST: win[f].list = id == M_LIST; win[f].top = 0; break;
-    case M_REFRESH: scan_carts(); scan_sd(1); break;
+    case M_REFRESH: scan_carts(); scan_sd(1); memset(pics, 0, sizeof pics); pic_wait = now; break;
     case M_CARTS: open_app(A_CART); break;
     case M_DISK: open_app(A_DISK); break;
     case M_SD: open_app(A_SD); break;
@@ -279,7 +280,7 @@ static void command(int id) {
     case M_WEB: open_app(A_WEB); break;
     case M_NEXT: win_raise(zord[0]); break;   /* the one furthest back: repeated, all of them in turn */
     case M_CLEAN: for (int i = 0; i < A_COUNT; i++) win_reset(i); break;
-    case M_CLOSEALL: while (zn) win_close(front()); break;
+    case M_CLOSEALL: for (int i = 0; i < A_COUNT; i++) win_close(i); break;
   }
   dirty = 1;
 }
@@ -347,6 +348,13 @@ static void content(int a) {
   clip_to(0, BAR_H, W, H - BAR_H);
   ox = w->x + 1; oy = w->y + TITLE_H;
   clip_to(0, 0, cw, ch);
+  if (w->max && !resizable(a)) {               /* a program of one size: in the middle */
+    int nw = GEOM[a][2] - 2, nh = GEOM[a][3] - TITLE_H - 1;
+    fill(0, 0, cw, ch, C_LGREY);
+    ox += (cw - nw) / 2; oy += (ch - nh) / 2;
+    cw = nw; ch = nh;
+    clip_to(0, 0, cw, ch);
+  }
   switch (a) {
     case A_CART: case A_DISK: case A_SD: app_files(a, cw, ch); break;
     case A_INFO: app_info(cw, ch); break;
@@ -374,16 +382,19 @@ static void draw_window(int a, int active) {
   if (active) {
     fill(1, 1, w->w - 2, 2, C_BLUE);
     fill(1, 3, w->w - 2, 9, C_NAVY);
-    box(8, 2, 9, 9, C_WHITE);
-    add_hot(8, 2, 9, 9);
+    int x = w->w - 17;                         /* close; minimize; maximize, or back to a window */
+    for (int i = 0; i < 3; i++) { int bx = i == 2 ? 8 : x - i * 12; box(bx, 2, 9, 9, C_WHITE); add_hot(bx, 2, 9, 9); }
+    fill(x - 10, 7, 5, 2, C_BLACK);
+    if (w->max) { frame(x + 3, 4, 4, 4, C_BLACK); box(x + 2, 5, 4, 4, C_WHITE); }
+    else { frame(x + 2, 4, 5, 5, C_BLACK); fill(x + 2, 5, 5, 1, C_BLACK); }
   } else fill(1, 1, w->w - 2, 11, C_LGREY);
   fill(0, TITLE_H - 1, w->w, 1, C_BLACK);
   window_title(a, t, sizeof t);
-  int tw = imin(text_w(t), w->w - 44);
-  text_fit((w->w - tw) / 2, 3, tw, t, active ? C_WHITE : C_DGREY, 0);
-  if (active) text_fit((w->w - tw) / 2 + 1, 3, tw, t, C_WHITE, 0);
+  int tw = imin(text_w(t), w->w - 52), tx = 19 + (w->w - 51 - tw) / 2;
+  text_fit(tx, 3, tw, t, active ? C_WHITE : C_DGREY, 0);
+  if (active) text_fit(tx + 1, 3, tw, t, C_WHITE, 0);
   content(a);
-  if (resizable(a) && active) {
+  if (resizable(a) && active && !w->max) {
     clip_all();
     ox = w->x; oy = w->y;
     box(w->w - 11, w->h - 11, 11, 11, C_WHITE);
@@ -391,6 +402,14 @@ static void draw_window(int a, int active) {
   }
 }
 
+static int window_at(int x, int y) {
+  if (y < BAR_H) return -1;
+  for (int i = zn - 1; i >= 0; i--) {
+    win_t *w = &win[zord[i]];
+    if (x >= w->x && y >= w->y && x < w->x + w->w && y < w->y + w->h) return zord[i];
+  }
+  return -1;
+}
 static void desktop(void) {
   static const uint8_t pat[4][2] = {{C_BLUE, C_SKY}, {C_LGREY, C_MGREY}, {C_DGREEN, C_GREEN}, {C_NAVY, C_BLACK}};
   clip_all();
@@ -398,10 +417,9 @@ static void desktop(void) {
   fill2(0, BAR_H, W, H - BAR_H, pat[cfg.pattern & 3][0], pat[cfg.pattern & 3][1]);
   if (live && ev.press) desk_sel = -1;
   for (int i = 0; i < 8; i++) {
-    int x = DESK[i].x, y = DESK[i].y, w = 52, tw = text_w(DESK[i].name), covered = 0;
+    int x = DESK[i].x, y = DESK[i].y, w = 52, tw = text_w(DESK[i].name);
     if (i >= 4) w = 58;
-    for (int k = 0; k < zn; k++) covered |= inside(x + w / 2, y + 18, win[zord[k]].x, win[zord[k]].y, win[zord[k]].w, win[zord[k]].h);
-    if (!covered && pressed(x, y, w, 36)) {
+    if (window_at(x + w / 2, y + 18) < 0 && pressed(x, y, w, 36)) {
       desk_sel = i;
       if (ev.dbl) open_app(DESK[i].app);
     }
@@ -411,26 +429,33 @@ static void desktop(void) {
     fill(tx - 1, y + 27, tw + 1, 9, on ? C_NAVY : C_WHITE);
     text(tx, y + 28, DESK[i].name, on ? C_WHITE : C_BLACK);
   }
+  /* Minimized windows wait along the bottom edge. */
+  int n = 0, x = 2, y = H - 14;
+  for (int a = 0; a < A_COUNT; a++) n += win[a].open == MINIMIZED;
+  for (int a = 0; a < A_COUNT; a++) {
+    if (win[a].open != MINIMIZED) continue;
+    char t[48];
+    int w = imin(78, (W - 4) / n), hit = window_at(x + w / 2, y + 6) < 0 && pressed(x, y, w - 2, 13);
+    box(x, y, w - 2, 13, C_WHITE);
+    window_title(a, t, sizeof t);
+    text_fit(x + 3, y + 3, w - 7, t, C_BLACK, 0);
+    x += w;
+    if (hit) { win_raise(a); return; }
+  }
 }
 
 /* ---- Events ---- */
 static int cap_win = -1, drag_win = -1, size_win = -1, drag_dx, drag_dy;
-static int window_at(int x, int y) {
-  if (y < BAR_H) return -1;
-  for (int i = zn - 1; i >= 0; i--) {
-    win_t *w = &win[zord[i]];
-    if (x >= w->x && y >= w->y && x < w->x + w->w && y < w->y + w->h) return zord[i];
-  }
-  return -1;
-}
 static void press_window(int a) {
   win_t *w = &win[a];
-  int x = ev.x - w->x, y = ev.y - w->y;
-  if (front() != a) win_raise(a);
+  int x = ev.x - w->x, y = ev.y - w->y, r = w->w - x, was_front = front() == a;
+  if (!was_front) win_raise(a);
   if (y < TITLE_H) {
     if (x >= 6 && x < 19) { win_close(a); return; }
+    if (was_front && r >= 7 && r < 31) { if (r < 19) win_zoom(w); else win_hide(a, MINIMIZED); return; }   /* the other bars show no boxes */
+    if (w->max) return;
     drag_win = a; drag_dx = x; drag_dy = y;
-  } else if (resizable(a) && x >= w->w - 11 && y >= w->h - 11) { size_win = a; drag_dx = w->w - x; drag_dy = w->h - y; }
+  } else if (resizable(a) && !w->max && x >= w->w - 11 && y >= w->h - 11) { size_win = a; drag_dx = w->w - x; drag_dy = w->h - y; }
   else cap_win = a;
 }
 static void shortcut(void) {
@@ -499,7 +524,9 @@ static void render(void) {
   ev.down = 0;
   menu_bar();
   desktop();
-  for (int i = 0; i < zn; i++) {
+  int from = 0;                                /* nothing shows behind a maximized window */
+  for (int i = 0; i < zn; i++) if (win[zord[i]].max) from = i;
+  for (int i = from; i < zn; i++) {
     int a = zord[i];
     hot_on = !dlg.kind && menu < 0 && i == zn - 1;
     ev.down = d && a == cap_win;
