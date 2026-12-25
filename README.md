@@ -53,7 +53,7 @@ These come from the firmware, not from PRG32OS:
 
 ## Build
 
-You need ESP-IDF 5.5 for the RISC-V compiler and a PRG32 checkout with **cartridge ABI 1.21** beside this one, or elsewhere with `PRG32_REPO` set to it. The console needs firmware with ABI 1.21 too: older firmware refuses the cartridge.
+You need ESP-IDF 5.5 for the RISC-V compiler and a PRG32 checkout with **cartridge ABI 1.21** beside this one, or elsewhere with `PRG32_REPO` set to it. PRG32's `development` branch has it since commit `2379bd0`. The console needs firmware with ABI 1.21 too: older firmware refuses the cartridge.
 
 ```sh
 source $HOME/esp-idf-v5.5/export.sh

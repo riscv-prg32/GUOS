@@ -35,6 +35,20 @@ Not tested on the board: a real SD card, installing onto a card, links chosen wi
 pointer, a USB mouse and a USB keyboard. The host tests cover the first three with
 stand-ins.
 
+### On the merged PRG32 firmware
+
+The checks above ran on a development build. The same package then ran on PRG32
+`development` at commit `2379bd0`, on the same board:
+
+| Check | Result |
+| --- | --- |
+| PRG32OS starts and lists the cartridges | yes, 14 cartridges; about 176 KB of heap left |
+| Install a game from the Cartridge Store | works, reported by the user; game and slot not noted |
+
+Teletext was not tested again on this build. It matters: with the first build's memory
+settings, repeated HTTPS requests from the Setup menu still failed now and then. The
+merged firmware changes those settings.
+
 ## Version 1.0
 
 The program was called GUOS then.
