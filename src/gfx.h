@@ -1,4 +1,4 @@
-/* Drawing. PRG32OS composes the whole screen in its own 4-bit framebuffer, with
+/* Drawing. PRG32-OS composes the whole screen in its own 4-bit framebuffer, with
  * a clip rectangle and an origin, then sends only the rows that changed to
  * the firmware, as one indexed sprite per run of rows. */
 static uint32_t fbw[W * H / 8];               /* two pixels a byte, left one high */

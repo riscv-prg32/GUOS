@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Generate src/assets.h: the 8x8 font (from the PRG32 firmware, MIT) and the
-24x24 icons, drawn here with a few primitives in the PRG32OS 16-colour palette.
+24x24 icons, drawn here with a few primitives in the PRG32-OS 16-colour palette.
 
 Usage: tools/gen_assets.py [PRG32 checkout]     (default ../PRG32)
 """

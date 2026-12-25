@@ -1,4 +1,4 @@
-/* Host harness: the real PRG32OS source against a stub firmware (saves, card,
+/* Host harness: the real PRG32-OS source against a stub firmware (saves, card,
  * slots, pointer and keys in memory), under sanitizers.
  *   host test [dir]    scripted use with checks; writes PPM screens to dir
  *   host fuzz N SEED   N frames of random input
@@ -87,7 +87,11 @@ static int web_n, web_st = -1, web_wait, web_busy, web_gets, web_garbage, store_
 int prg32_cart_card_list(uint32_t i, char *n, uint32_t cap) { if (!card_on) return -1; if (i > 1) return -3; snprintf(n, cap, "%s", CARTS[i]); return 50000 + (int)i; }
 int prg32_cart_card_run(const char *n) { if (!card_on) return -1; if (!strcmp(n, CARTS[1])) return PRG32_SD_ERR_INVALID; snprintf(card_ran, sizeof card_ran, "%s", n); return 0; }
 static void web_answer(const char *text) { free(web_p); web_n = (int)strlen(text); web_p = malloc((size_t)web_n + 1); memcpy(web_p, text, (size_t)web_n); }
+static int (*page_hook)(const char *u);         /* tools/preview/film.c: real pages, beeps, names */
+static void (*note_hook)(int note, int ms);
+static const char *new_game = "New Game";
 static void web_page_text(const char *u) {
+  if (page_hook && page_hook(u)) return;
   static char b[60000];
   const char *q = strstr(u, "webtekst?p=");
   int n = 0;
@@ -130,18 +134,18 @@ int prg32_web_read(uint32_t o, void *b, uint32_t n) { if (web_st == -1) return -
 int prg32_web_url(char *u, uint32_t cap) { if (strlen(web_at) >= cap) return -6; strcpy(u, web_at); return (int)strlen(u); }
 void prg32_web_close(void) { web_st = -1; }
 int prg32_store_install(const char *id, const char *ver, int slot) {
-  if (strncmp(id, "org.test.game-", 14) || strncmp(ver, "1.", 2)) return web_garbage ? PRG32_WEB_ERR_URL : -99;
+  if (!page_hook && (strncmp(id, "org.test.game-", 14) || strncmp(ver, "1.", 2))) return web_garbage ? PRG32_WEB_ERR_URL : -99;
   web_st = store_rc; web_wait = 3; store_slot = slot;
   web_answer(store_rc == 200 ? "OK" : "BAD ABI");
   if (store_rc == 200 && slot >= 0) slots_used = slot + 1;
   return 0;
 }
 int prg32_cart_get_slot_info(uint8_t s, prg32_cart_info_t *i) {
-  static const char *names[10] = {"the-nuthacker", "drumfight-napoli97", "FairWind-napoli97", "Skipass Madness", "OutBun-napoli97", "spiriti", "Pompeii", "Soccer", "PRG32OS", 0};
+  static const char *names[10] = {"the-nuthacker", "drumfight-napoli97", "FairWind-napoli97", "Skipass Madness", "OutBun-napoli97", "spiriti", "Pompeii", "Soccer", "PRG32-OS", 0};
   if (s >= 32) return -1;
   memset(i, 0, sizeof *i);
   i->slot = s; i->loaded = s == 8;
-  if (s < slots_used) { i->stored = 1; snprintf(i->name, 32, "%s", s < 9 ? names[s] : "New Game"); i->code_size = 50000; i->mem_size = 90000; i->audio_size = 1200; }
+  if (s < slots_used) { i->stored = 1; snprintf(i->name, 32, "%s", s < 9 ? names[s] : new_game); i->code_size = 50000; i->mem_size = 90000; i->audio_size = 1200; }
   return 0;
 }
 int prg32_cart_select_slot(uint8_t s) { if (s >= slots_used) return -1; launched = s; return 0; }
@@ -149,7 +153,7 @@ int prg32_cart_default_slot(void) { return def_slot; }
 int prg32_cart_set_default_slot(int s) { def_slot = s; return 0; }
 uint32_t prg32_random_number(uint32_t a, uint32_t b) { return a + (uint32_t)rand() % (b - a + 1); }
 const char *prg32_wifi_current_ip(void) { return "192.0.2.7"; }
-void prg32_audio_note(uint8_t a, uint8_t b, uint8_t c, uint8_t d, uint32_t e) { (void)a; (void)b; (void)c; (void)d; (void)e; }
+void prg32_audio_note(uint8_t a, uint8_t b, uint8_t c, uint8_t d, uint32_t e) { (void)a; (void)b; (void)d; if (note_hook) note_hook(c, (int)e); }
 void prg32_sprite_draw_indexed(int x, int y, const prg32_indexed_sprite_t *s, uint32_t f) {
   (void)f; (void)x;
   for (int j = 0; j < s->height; j++) for (int i = 0; i < W; i++) screen[y + j][i] = s->palette[pget(s->pixels + j * W / 2, i)];
@@ -289,6 +293,15 @@ static void test(void) {
   buttons = PRG32_BTN_START; run(4); buttons = 0; run(4); CHECK(menu == 0);
   type("\t\t "); CHECK(menu == 1);
   type("\t\t\t\t "); CHECK(menu < 0 && front() == A_INFO); ctrl('w');
+  /* Ctrl+T, or Special > Next Window, goes round the open windows */
+  CHECK(!menu_on(M_NEXT)); ctrl('t'); CHECK(front() == A_CART);
+  command(M_DISK); command(M_CLOCK); CHECK(menu_on(M_NEXT)); ctrl('t'); CHECK(front() == A_CART); pick(3, 7); CHECK(front() == A_DISK);
+  ctrl('t'); CHECK(front() == A_CLOCK && zn == 3); ctrl('w'); win_raise(A_DISK); ctrl('w'); CHECK(front() == A_CART && zn == 1);
+  /* the menu bar's signs: a card, the network at rest and at work */
+  { int x = W - 20; char s[8]; clock_text(s, sizeof s, 0); x -= text_w(s); run(1);
+    CHECK(pget(FB + 6 * W / 2, x) == C_NAVY && pget(FB + 8 * W / 2, x - 14) == C_NAVY);
+    net_job = N_PAGE; render(); CHECK(pget(FB + 8 * W / 2, x - 14) == C_ORANGE); net_job = N_NONE;
+    sd_ok = 0; render(); CHECK(pget(FB + 6 * W / 2, x) == C_WHITE); sd_ok = 1; }
   /* moving, resizing, closing */
   drag(150, 24, 130, 54); CHECK(win[A_CART].x == 40 && win[A_CART].y == 48);
   drag(40 + 203, 48 + 147, 40 + 173, 48 + 117); CHECK(win[A_CART].w == 176 && win[A_CART].h == 120);
@@ -412,6 +425,7 @@ static void fuzz(int n) {
     run(1);
   }
 }
+#ifndef HOST_NO_MAIN
 int main(int c, char **v) {
   if (c > 3 && !strcmp(v[1], "fuzz")) { srand((unsigned)atoi(v[3])); fuzz(atoi(v[2])); printf("fuzz seed %s ok\n", v[3]); return 0; }
   if (c > 4 && !strcmp(v[1], "page")) {
@@ -428,3 +442,4 @@ int main(int c, char **v) {
   printf("%d checks, %d failed\n", checks, fails);
   return fails != 0;
 }
+#endif

@@ -576,7 +576,7 @@ static void app_store(int cw, int ch) {
   }
   fill(0, 85, cw, 1, C_BLACK);
   if (shelf_n) paragraph(6, 89, cw - 12, 3, shelf[shop_sel].sum, C_BLACK);
-  text_fit(6, 119, cw - 12, shop_msg, net_job == N_INSTALL || got_slot >= 0 ? C_DGREEN : C_RED, 0);
+  text_fit(6, 119, cw - 12, shop_msg, busy || got_slot >= 0 ? C_DGREEN : C_RED, 0);
   if (busy || !shelf_n) return;
   if (!shelf[shop_sel].runs) { text(6, 132, "Not for this console.", C_RED); return; }
   if (got_slot >= 0) { if (button(cw - 60, ch - 18, 54, "Run", 1)) launch(got_slot); return; }

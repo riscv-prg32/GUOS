@@ -1,94 +1,96 @@
-# Board test, 2026-12-25
+# Evaluation on the Target Hardware
 
-## Version 1.1
+## 1. Objective and method
 
-ESP32-P4 dev kit, HDMI output, PRG32 development firmware with cartridge ABI 1.21,
-PRG32OS in slot `cart8`. Final package: 66,253 bytes, CRC-32 `5dc1bba9`. Input was keys sent
-over the USB protocol. Results come from the console's API and screenshots.
+This document reports the behaviour of PRG32-OS on the physical console. It complements the tests executed on a computer (`tests/run.sh`), which establish functional correctness against simulated firmware but cannot reveal defects in memory allocation, timing or real network services.
 
-| Check | Result |
+The platform was an ESP32-P4 development kit with HDMI output, running in cartridge slot `cart8`. All sessions took place on 25 December 2026. Input was produced by a game controller and by keys transmitted over the USB protocol. Observations were obtained from the console's programming interface, its log and screenshots. Statements that rest on a user's report are identified as such.
+
+## 2. Version 1.2
+
+The firmware was PRG32 `development` at commit `2379bd0`, with cartridge ABI 1.21. The program under test was the 66,573-byte package with CRC-32 `d566ea31`. The published package differs from it only in the embedded screenshot.
+
+| Observation | Result |
 | --- | --- |
-| Upload and start | runs; about 71 KB of heap left |
-| Frame rate, Teletext page on screen | 30.4 fps, no audio underruns in 3 s |
-| Teletext: NOS 100, SVT 100, ARD 100, CBC Lite over HTTPS | shown |
-| Teletext: typing `101` on NOS page 100 | page 101 |
-| Cartridge Store: catalog | 7 pages, titles and descriptions |
-| Install Breakout from the Store | in `cart10`, the first empty slot; other slots unchanged |
-| Run it from the Store window | the game starts |
-| SD Card window without a card | says so, and how to add one |
-| A+B+Down, 200 ms | nothing is opened, no restart |
-| A+B+Down, 2.5 s | the console restarts |
-| Lowest free heap during all of this | 42,704 bytes |
+| Upload and start | successful; about 175 KB of heap free |
+| Revised title bars, menu shortcuts and network sign | displayed as designed |
+| Teletext: NOS page 100, then page 101 by number | correct |
+| Cartridge Store: catalogue | 7 pages listed |
+| Frame rate | 30.3 frames per second, no audio underruns in 3 s |
+| Lowest free heap since the console started | 146,156 bytes |
+| A+B+Down for 200 ms | no action and no restart |
+| Other cartridge slots | unchanged |
 
-`cart10` was emptied again afterwards.
+The keyboard command Ctrl+T and the sign for a present card were verified on the computer only.
 
-Found here and fixed:
+## 3. Version 1.1
 
-- Every HTTPS request failed: the connection used up the internal DMA memory. The
-  firmware now gives it PSRAM.
-- Page numbers did not work: the firmware returned addresses with `:443` and without
-  the part after `?`.
-- A+B+Down opened the cartridge under the pointer.
-- NPR's text site refuses the console (error 403). CBC Lite took its place.
+### 3.1 On the merged firmware
 
-Not tested on the board: a real SD card, installing onto a card, a USB mouse and a USB
-keyboard. The host tests cover the first two with stand-ins.
+The firmware was the same as in Section 2.
 
-### On the merged PRG32 firmware
-
-The checks above ran on a development build. The same package then ran on PRG32
-`development` at commit `2379bd0`, on the same board:
-
-| Check | Result |
+| Observation | Result |
 | --- | --- |
-| PRG32OS starts and lists the cartridges | yes, 14 cartridges; about 176 KB of heap left |
-| Install a game from the Cartridge Store | works, reported by the user; game and slot not noted |
-| Teletext: 10 NOS pages by number, twice | the right page 20 times out of 20 |
-| Teletext: two links on NOS page 101, chosen with Tab and Space | the right pages; Back returns |
-| Teletext: SVT, ARD and CBC Lite | shown |
-| Cartridge Store: catalog | shown |
+| Start and list of cartridges | successful, 14 cartridges; about 176 KB of heap free |
+| Installation of a game from the Cartridge Store | successful, as reported by the user; game and slot not recorded |
+| Teletext: ten NOS pages by number, twice | the correct page in 20 of 20 cases |
+| Teletext: two links selected with Tab and Space | the correct pages; *Back* returned |
+| Teletext: SVT, ARD and CBC Lite | displayed |
 | Free heap during these requests | about 175 KB, never below 146 KB |
-| Frame rate | 30.4 fps, no audio underruns in 3 s |
-| Console log, as far as captured | no error, no restart |
+| Frame rate | 30.4 frames per second, no audio underruns in 3 s |
+| Console log, as far as captured | no error and no restart |
 
-This matters because, with the first build's memory settings, repeated HTTPS requests
-from the Setup menu still failed now and then. The merged firmware changes those
-settings. Not measured: how much stack the web task has left.
+### 3.2 On the development firmware
 
-## Version 1.0
+The package measured 66,253 bytes, with CRC-32 `5dc1bba9`.
 
-The program was called GUOS then.
-
-ESP32-P4 dev kit, HDMI output, PRG32 firmware v1.9.3, GUOS in slot `cart8`.
-Final package: 51,115 bytes, CRC-32 `031619f9`. Input was a controller, and keys
-sent over the USB protocol. Results come from the console's API and screenshots.
-
-| Check | Result |
+| Observation | Result |
 | --- | --- |
-| Upload and start | runs; 74,888 bytes of heap left |
-| Frame rate, idle desktop | 30.3 fps, no audio underruns in 8 s |
-| Cartridges window | lists all 12 stored cartridges |
-| Notepad: type, save, open in the viewer | text identical |
-| Paint: draw a line, save | `ART.BMP` stored, 11,638 bytes |
+| Upload and start | successful; about 71 KB of heap free |
+| Teletext: NOS, SVT, ARD and CBC Lite over HTTPS | displayed |
+| Installation of Breakout from the Store | written to `cart10`, the first empty slot; other slots unchanged |
+| Start of the installed game | successful |
+| SD Card window without a card | absence reported, with instructions |
+| A+B+Down for 200 ms | no action and no restart |
+| A+B+Down for 2.5 s | restart |
+| Lowest free heap | 42,704 bytes |
+
+Slot `cart10` was emptied afterwards.
+
+### 3.3 Defects revealed by the hardware
+
+Four defects escaped the tests on the computer, which illustrates the value of evaluation on the target.
+
+1. **Exhaustion of memory in secure connections.** Every HTTPS request failed, because the cryptographic driver could not obtain internal memory suitable for direct access. The first correction moved the allocations of the TLS library to external memory. Independent measurements on the Setup menu showed that occasional failures persisted; the merged firmware therefore also relocates the buffers of the wireless link.
+2. **Incomplete addresses.** The firmware returned addresses with an explicit port and without their query, so page numbers were not recognised. The simulated client was subsequently changed to reproduce this behaviour.
+3. **Interference with the restart combination.** A+B+Down activated the cartridge beneath the pointer.
+4. **Refusal by a remote service.** The text site of NPR rejects the console with error 403. It was replaced by CBC Lite.
+
+## 4. Version 1.0
+
+The program was then named GUOS. The firmware was PRG32 v1.9.3, and the package measured 51,115 bytes, with CRC-32 `031619f9`.
+
+| Observation | Result |
+| --- | --- |
+| Upload and start | successful; 74,888 bytes of heap free |
+| Frame rate, idle desktop | 30.3 frames per second, no audio underruns in 8 s |
+| Notepad: entry, saving and reopening | identical text |
+| Paint: drawing and saving | `ART.BMP` stored, 11,638 bytes |
 | Calculator | 12 * 3.5 = 42 |
-| Run `cart1` from its icon | the game starts |
-| Documents after another cartridge ran, and after a restart | still there |
-| Default cartridge option | on: `cart8`; off: the previous default again |
+| Start of `cart1` from its icon | successful |
+| Documents after another cartridge and after a restart | preserved |
+| Default-cartridge option | set and restored correctly |
 
-The functional checks ran on builds from the same day. The last build differs only
-in the embedded screenshot; it was checked for upload, start and Disk.
+These observations were made on builds of the same day. The final build differed only in the embedded screenshot and was checked for upload, start and Disk.
 
-### Found here
+Two findings influenced later versions. Standard firmware opens Setup at every start, regardless of the default cartridge, and the wording of the option was corrected accordingly. A screenshot taken while the display is changing may combine two frames.
 
-The option was first named "Start PRG32OS at power-on". Standard firmware is built
-with `PRG32_BOOT_SETUP_MODE=1` and opens Setup at every boot, whatever the default
-cartridge is. The option and the instructions now say so.
+## 5. Threats to validity
 
-A screenshot taken while the screen changes can mix two frames.
+The evaluation concerns one board and one display. The observation periods were short, and the network services are outside the control of the authors. The following aspects have not been verified on hardware:
 
-### Not tested on the board
-
-- A USB mouse and a USB keyboard: none was connected.
-- The SD card: none was inserted. The host tests cover it with a simulated card.
-- Direct start at power-on: it needs firmware with `PRG32_BOOT_SETUP_MODE=0`.
-- Opening a saved picture, WAV, MOD or `.prg32` file in the viewer: host tests only.
+- a physical SD card, including installation onto it (the computer tests use a simulated card);
+- a USB mouse and a USB keyboard;
+- direct start of the desktop at power-on, which requires firmware built with `PRG32_BOOT_SETUP_MODE=0`;
+- pictures, sounds and cartridge files in the viewer;
+- the remaining stack of the firmware's web task.

@@ -1,5 +1,5 @@
 /*
- * PRG32OS -- a GEOS-like graphical desktop for the PRG32 console on the
+ * PRG32-OS -- a GEOS-like graphical desktop for the PRG32 console on the
  * ESP32-P4. It is one portable cartridge (ABI 1.21) that runs over the
  * resident PRG32 firmware.
  *
@@ -122,19 +122,21 @@ static void poll(void) {
 enum { M_ABOUT, M_NOTE, M_PAINT, M_CALC, M_CLOCK, M_PUZZLE, M_KEYS, M_PANEL,
        M_OPEN = 8, M_INFO, M_NEW, M_SAVE, M_SAVEAS, M_DELETE, M_CLOSE,
        M_ICONS = 16, M_LIST, M_REFRESH,
-       M_CARTS = 24, M_DISK, M_SD, M_CLEAN, M_CLOSEALL, M_STORE, M_WEB };
-static const char MENU[4][8] = {"PRG32OS", "File", "View", "Special"};
+       M_CARTS = 24, M_DISK, M_SD, M_CLEAN, M_CLOSEALL, M_STORE, M_WEB, M_NEXT };
+static const char MENU[4][9] = {"PRG32-OS", "File", "View", "Special"};
 static const char ITEM[4][8][16] = {
-  {"About PRG32OS", "Notepad", "Paint", "Calculator", "Clock", "Puzzle", "Key Caps", "Control Panel"},
+  {"About PRG32-OS", "Notepad", "Paint", "Calculator", "Clock", "Puzzle", "Key Caps", "Control Panel"},
   {"Open", "Get Info", "New", "Save", "Save As...", "Delete...", "Close", ""},
   {"by Icon", "by Name", "Refresh", "", "", "", "", ""},
-  {"Cartridges", "Disk", "SD Card", "Clean Up", "Close All", "Cartridge Store", "Teletext", ""}};
+  {"Cartridges", "Disk", "SD Card", "Clean Up", "Close All", "Cartridge Store", "Teletext", "Next Window"}};
+/* The Ctrl key of each command, shown in the menus. */
+static const char KEYS[33] = "        OINS  W                T";
 static int menu = -1;
 static int menu_x(int m) { int x = 6; for (int i = 0; i < m; i++) x += text_w(MENU[i]) + 14; return x; }
 
 /* The desktop: volumes on the right, programs on the left. */
 static const struct { int16_t x, y; uint8_t icon, app; char name[14]; } DESK[8] = {
-  {268, 16, I_CHIP, A_CART, "Cartridges"}, {268, 58, I_DISK, A_DISK, "Disk"}, {268, 100, I_SDCARD, A_SD, "SD Card"}, {268, 142, I_STORE, A_STORE, "Store"},
+  {268, 16, I_CHIP, A_CART, "Carts"}, {268, 58, I_DISK, A_DISK, "Disk"}, {268, 100, I_SDCARD, A_SD, "SD Card"}, {268, 142, I_STORE, A_STORE, "Store"},
   {0, 16, I_TELETEXT, A_WEB, "Teletext"}, {0, 58, I_NOTE, A_NOTE, "Notepad"}, {0, 100, I_PAINT, A_PAINT, "Paint"}, {0, 142, I_PANEL, A_PANEL, "Control"}};
 static int desk_sel = -1;
 
@@ -156,6 +158,7 @@ static int menu_on(int id) {
     case M_DELETE: return f.idx >= 0 && (f.vol == V_DISK || f.vol == V_SD);
     case M_NEW: case M_SAVE: case M_SAVEAS: return a == A_NOTE || a == A_PAINT;
     case M_CLOSE: case M_CLOSEALL: return a >= 0;
+    case M_NEXT: return zn > 1;
     case M_ICONS: case M_LIST: return files_front() >= 0;
   }
   return 1;
@@ -178,7 +181,7 @@ static void launch_as(int what) {
 }
 static void launch_card(int idx) { launch_idx = idx; launch_as(ACT_CARD); }
 static void launch(int slot) {
-  if (slot == own_slot) { alert("PRG32OS is already running.", ""); return; }
+  if (slot == own_slot) { alert("PRG32-OS is already running.", ""); return; }
   launch_slot = slot;
   launch_as(ACT_LAUNCH);
 }
@@ -274,6 +277,7 @@ static void command(int id) {
     case M_SD: open_app(A_SD); break;
     case M_STORE: open_app(A_STORE); break;
     case M_WEB: open_app(A_WEB); break;
+    case M_NEXT: win_raise(zord[0]); break;   /* the one furthest back: repeated, all of them in turn */
     case M_CLEAN: for (int i = 0; i < A_COUNT; i++) win_reset(i); break;
     case M_CLOSEALL: while (zn) win_close(front()); break;
   }
@@ -294,7 +298,12 @@ static void menu_bar(void) {
   }
   char s[8];
   clock_text(s, sizeof s, 0);
-  text(W - 6 - text_w(s), 2, s, C_BLACK);
+  int x = W - 20 - text_w(s);
+  text(x + 14, 2, s, C_BLACK);
+  /* Signs: a card is in; the network is up (orange: at work). */
+  if (sd_ok) { fill(x, 2, 7, 8, C_NAVY); fill(x + 1, 3, 4, 2, C_YELLOW); fill(x + 6, 2, 1, 2, C_WHITE); }
+  if (prg32_wifi_current_ip()[0])
+    for (int i = 0; i < 3; i++) fill(x - 14 + i * 3, 7 - i * 2, 2, 3 + i * 2, net_job ? C_ORANGE : C_NAVY);
 }
 static void menu_drop(void) {
   int x = menu_x(menu) - 6, n = 0, hit = -1;
@@ -307,6 +316,8 @@ static void menu_drop(void) {
     if (on) add_hot(x + 1, y, 98, 12);
     if (here) { hit = menu * 8 + i; fill(x + 1, y, 98, 12, C_NAVY); }
     text(x + 8, y + 2, ITEM[menu][i], here ? C_WHITE : on ? C_BLACK : C_MGREY);
+    char s[3] = {'^', KEYS[menu * 8 + i], 0};
+    if (s[1] != ' ') text(x + 82, y + 2, s, here ? C_YELLOW : C_MGREY);
   }
   if (!live) return;
   int k = ev.key & PRG32_KEY_CHAR_MASK;
@@ -361,17 +372,16 @@ static void draw_window(int a, int active) {
   fill(3, 3, w->w, w->h, C_BLACK);
   box(0, 0, w->w, w->h, C_WHITE);
   if (active) {
-    for (int y = 2; y < TITLE_H - 1; y += 2) fill(2, y, w->w - 4, 1, C_NAVY);
-    fill(6, 1, 13, 11, C_WHITE);
+    fill(1, 1, w->w - 2, 2, C_BLUE);
+    fill(1, 3, w->w - 2, 9, C_NAVY);
     box(8, 2, 9, 9, C_WHITE);
     add_hot(8, 2, 9, 9);
-  }
+  } else fill(1, 1, w->w - 2, 11, C_LGREY);
   fill(0, TITLE_H - 1, w->w, 1, C_BLACK);
   window_title(a, t, sizeof t);
   int tw = imin(text_w(t), w->w - 44);
-  if (active) fill((w->w - tw) / 2 - 5, 1, tw + 10, 11, C_WHITE);
-  text_fit((w->w - tw) / 2, 3, tw, t, active ? C_BLACK : C_MGREY, 0);
-  if (active) text_fit((w->w - tw) / 2 + 1, 3, tw, t, C_BLACK, 0);
+  text_fit((w->w - tw) / 2, 3, tw, t, active ? C_WHITE : C_DGREY, 0);
+  if (active) text_fit((w->w - tw) / 2 + 1, 3, tw, t, C_WHITE, 0);
   content(a);
   if (resizable(a) && active) {
     clip_all();
@@ -427,11 +437,7 @@ static void shortcut(void) {
   if (!(ev.key & PRG32_KEY_MOD_CTRL)) return;
   int k = up((char)(ev.key & PRG32_KEY_CHAR_MASK));
   ev.key = 0;
-  if (k == 'W') command(M_CLOSE);
-  if (k == 'S') command(M_SAVE);
-  if (k == 'N') command(M_NEW);
-  if (k == 'O') command(M_OPEN);
-  if (k == 'I') command(M_INFO);
+  for (int i = 0; i < 32; i++) if (k > ' ' && KEYS[i] == k) { command(i); return; }
 }
 static void events(void) {
   int k = ev.key & PRG32_KEY_CHAR_MASK;

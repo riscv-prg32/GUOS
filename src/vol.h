@@ -15,7 +15,7 @@ enum { K_TEXT, K_PICTURE, K_CART, K_SOUND, K_DATA };
 typedef struct { char name[NAME_MAX]; uint32_t size; } fent;
 static struct {
   uint8_t pattern, speed, dclick, sound;
-  uint8_t prev_boot, spare[3];                /* default slot + 1 before PRG32OS became it */
+  uint8_t prev_boot, spare[3];                /* default slot + 1 before PRG32-OS became it */
   fent disk[DISK_FILES];                      /* size 0: free */
 } cfg;
 static uint8_t cfg_dirty;
@@ -27,15 +27,15 @@ static uint8_t cart_slot[PRG32_CART_SLOT_COUNT_MAX];
 static int cart_n, slot_n, own_slot = -1;
 
 static const char README[] =
-  "Welcome to PRG32OS\n\n"
-  "PRG32OS is a small graphical desktop for the PRG32 console. It is a cartridge that runs on top of the PRG32 firmware.\n\n"
+  "Welcome to PRG32-OS\n\n"
+  "PRG32-OS is a small graphical desktop for the PRG32 console. It is a cartridge that runs on top of the PRG32 firmware.\n\n"
   "POINTER\nMove it with a USB mouse, the stick or the arrow keys. Click with the left button, A or Space. "
   "Open with a double click, the right button, B or Enter. Tab jumps to the next control. "
-  "Drag a window by its title bar and resize it by its lower right corner.\n\n"
-  "CARTRIDGES\nThe Cartridges window shows the console's slots. Open one to run it: it replaces PRG32OS. "
-  "To come back, hold A+B+Down for two seconds. The console restarts: if Setup opens, choose Run Cartridge, then PRG32OS.\n\n"
+  "Drag a window by its title bar and resize it by its lower right corner. Ctrl+T brings up the next one.\n\n"
+  "CARTRIDGES\nThe Cartridges window shows the console's slots. Open one to run it: it replaces PRG32-OS. "
+  "To come back, hold A+B+Down for two seconds. The console restarts: if Setup opens, choose Run Cartridge, then PRG32-OS.\n\n"
   "DISK\nEight documents of up to 12 KB in the console's save memory. They stay when the power goes.\n\n"
-  "SD CARD\nThe cartridges of the microSD card, in PRG32/CARTS: open one to run it. After them, the documents of PRG32OS's own folder, "
+  "SD CARD\nThe cartridges of the microSD card, in PRG32/CARTS: open one to run it. After them, the documents of PRG32-OS's own folder, "
   "PRG32/DATA/org.riscv-prg32.prg32os. Copy files to both with a computer. View, Refresh finds a card you just inserted.\n\n"
   "CARTRIDGE STORE\nThe games of the PRG32 Cartridge Store. Install puts one in an empty slot, or on the card.\n\n"
   "TELETEXT\nText services on the web, in 40 columns. Type three digits for a page, choose a link, or Go to... for any address.\n\n"

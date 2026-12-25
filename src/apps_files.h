@@ -129,7 +129,7 @@ static void app_info(int cw, int ch) {
     return;
   }
   s[0] = 0; putsize(s, sizeof s, file_size(info_ref)); row(36, "Size", s);
-  row(47, "Where", info_ref.vol == V_CARD ? "SD Card, PRG32/CARTS" : info_ref.vol == V_SD ? "SD Card" : info_ref.vol == V_ROM ? "PRG32OS, read only" : "Disk");
+  row(47, "Where", info_ref.vol == V_CARD ? "SD Card, PRG32/CARTS" : info_ref.vol == V_SD ? "SD Card" : info_ref.vol == V_ROM ? "PRG32-OS, read only" : "Disk");
   if (button(cw - 60, ch - 20, 52, info_ref.vol == V_CARD ? "Run" : "Open", 1)) open_ref(info_ref);
 }
 

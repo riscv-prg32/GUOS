@@ -140,15 +140,15 @@ static void app_panel(int cw, int ch) {
   if (checkbox(8, 64, "Sound", cfg.sound)) { cfg.sound ^= 1; cfg_dirty = 1; beep(72, 60); }
   fill(0, 80, cw, 1, C_BLACK);
   int on = own_slot >= 0 && boot_slot == own_slot;
-  if (checkbox(8, 86, "PRG32OS is the default cartridge", on) && own_slot >= 0) {
-    /* Turned off, the default from before PRG32OS comes back. */
+  if (checkbox(8, 86, "PRG32-OS is the default cartridge", on) && own_slot >= 0) {
+    /* Turned off, the default from before PRG32-OS comes back. */
     if (!on) { cfg.prev_boot = (uint8_t)(boot_slot + 1); cfg_dirty = 1; }
     if (prg32_cart_set_default_slot(on ? cfg.prev_boot - 1 : own_slot) != 0 &&
         !(on && prg32_cart_set_default_slot(-1) == 0)) alert("The console refused the change.", "");
     boot_slot = prg32_cart_default_slot();
   }
   text(8, 100, "It starts at power-on. If Setup", C_DGREY);
-  text(8, 109, "opens first: Run Cartridge, PRG32OS.", C_DGREY);
+  text(8, 109, "opens first: Run Cartridge, PRG32-OS.", C_DGREY);
 }
 
 /* ---- Puzzle ---- */
@@ -200,7 +200,7 @@ static void app_about(int cw, int ch) {
   fill(0, 0, cw, ch, C_WHITE);
   fill(0, 0, cw, 32, C_NAVY);
   icon(8, 4, I_CHIP);
-  bold_mid(30, 6, cw - 30, "PRG32OS 1.1", C_WHITE);
+  bold_mid(30, 6, cw - 30, "PRG32-OS 1.2", C_WHITE);
   text_mid(30, 18, cw - 30, "The desktop of PRG32", C_YELLOW);
   s[0] = 0; putn(s, sizeof s, (uint32_t)cart_n); put(s, sizeof s, " cartridges stored"); row(38, "Slots", s);
   s[0] = 0; putsize(s, sizeof s, caps.app_quota > caps.app_used ? caps.app_quota - caps.app_used : 0); put(s, sizeof s, " free"); row(49, "Disk", s);

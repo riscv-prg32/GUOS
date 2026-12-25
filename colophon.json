@@ -1,7 +1,7 @@
 {
   "abi": "prg32-colophon-1.0",
-  "title": "PRG32OS",
-  "version": "1.1.0",
+  "title": "PRG32-OS",
+  "version": "1.2.0",
   "developer": {"name": "Raffaele Montella", "affiliation": "UniParthenope"},
   "authors": [],
   "license": "MIT",
@@ -10,7 +10,7 @@
     {"input": "Mouse, stick or arrows", "action": "Move the pointer"},
     {"input": "Left button, A or Space", "action": "Click; hold to drag"},
     {"input": "Right button, B or Enter", "action": "Open; cancel a dialog"},
-    {"input": "START or wheel click", "action": "Open the PRG32OS menu"},
+    {"input": "START or wheel click", "action": "Open the PRG32-OS menu"},
     {"input": "Tab", "action": "Go to the next control"}
   ],
   "credits": ["Built for the PRG32 RISC-V educational console", "Font from the PRG32 firmware (MIT)", "Icons drawn by tools/gen_assets.py"],

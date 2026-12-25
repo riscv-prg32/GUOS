@@ -54,6 +54,6 @@ dkms.conf
 # debug information files
 *.dwo
 
-# PRG32OS
+# PRG32-OS
 build/
 .DS_Store
