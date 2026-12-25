@@ -14,7 +14,7 @@ The firmware was PRG32 at commit `2379bd0`, as for version 1.2. The final packag
 | --- | --- |
 | Upload and start | successful; about 175 KB of heap free at rest, never below 146 KB |
 | Maximize, minimize, and return from the button at the lower edge | correct; a program of fixed size is centred |
-| Return from maximized to windowed | verified on the computer only |
+| Return from maximized to windowed | correct |
 | Icons of stored cartridges | shown for the 12 cartridges with an entry in the Store that were in view; plain icon for the others |
 | Icons in the Cartridge Store | all six of the first page, within 20 s |
 | Teletext: NOS page 100, then page 101 by number | correct |
