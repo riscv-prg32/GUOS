@@ -64,7 +64,7 @@ This writes `dist/prg32os-esp32p4.prg32`. Its architecture field says `esp32c6` 
 
 ```sh
 cd ../PRG32
-python3 -m prg32 esp32p4 upload ../GUOS/dist/prg32os-esp32p4.prg32 --port PORT --slot cart8 --command run
+python3 -m prg32 esp32p4 upload ../PRG32OS/dist/prg32os-esp32p4.prg32 --port PORT --slot cart8 --command run
 ```
 
 `tools/gen_assets.py` redraws the icons and copies the firmware's font into `src/assets.h`, which is committed.
