@@ -1,0 +1,124 @@
+#!/usr/bin/env python3
+"""Generate src/assets.h: the 8x8 font (from the PRG32 firmware, MIT) and the
+24x24 icons, drawn here with a few primitives in the PRG32OS 16-colour palette.
+
+Usage: tools/gen_assets.py [PRG32 checkout]     (default ../PRG32)
+"""
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+SDK = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT.parent / "PRG32"
+
+# Same order as the C_* enum in src/base.h. T is the transparent index.
+K, W, LG, MG, DG, BL, SK, RD, OR, YE, GR, DK, BR, T, CY, NV = range(16)
+
+
+class Icon:
+    def __init__(self):
+        self.p = [[T] * 24 for _ in range(24)]
+
+    def px(self, x, y, c):
+        if 0 <= x < 24 and 0 <= y < 24:
+            self.p[y][x] = c
+
+    def fill(self, x, y, w, h, c):
+        for j in range(y, y + h):
+            for i in range(x, x + w):
+                self.px(i, j, c)
+        return self
+
+    def box(self, x, y, w, h, c, edge=K):
+        self.fill(x, y, w, h, edge)
+        return self.fill(x + 1, y + 1, w - 2, h - 2, c)
+
+    def line(self, x0, y0, x1, y1, c, t=1):
+        n = max(abs(x1 - x0), abs(y1 - y0), 1)
+        for i in range(n + 1):
+            self.fill(round(x0 + (x1 - x0) * i / n), round(y0 + (y1 - y0) * i / n), t, t, c)
+        return self
+
+    def disc(self, cx, cy, r, c, edge=K):
+        for y in range(24):
+            for x in range(24):
+                d = (x - cx) ** 2 + (y - cy) ** 2
+                if d <= r * r:
+                    self.px(x, y, edge if d > (r - 1.2) ** 2 else c)
+        return self
+
+
+def page():
+    i = Icon().box(4, 1, 16, 22, W)
+    i.fill(15, 1, 5, 5, T)
+    return i.line(15, 1, 19, 5, K).line(15, 1, 15, 5, K).line(15, 5, 19, 5, K)
+
+
+def icons():
+    a = {}
+    # A cartridge: grey shell, coloured label, edge contacts.
+    a["CART"] = (Icon().box(3, 2, 18, 17, LG).fill(4, 3, 16, 2, MG).box(6, 6, 12, 8, BL)
+                 .fill(8, 8, 8, 1, W).fill(8, 10, 5, 1, YE).box(6, 18, 12, 4, DG)
+                 .fill(8, 19, 1, 2, YE).fill(10, 19, 1, 2, YE).fill(12, 19, 1, 2, YE).fill(14, 19, 1, 2, YE))
+    # Two stacked cartridges on a chip: the onboard volume.
+    a["CHIP"] = (Icon().box(4, 4, 16, 16, DG).box(7, 7, 10, 10, BL).fill(9, 9, 2, 2, W))
+    for n in range(5, 19, 3):
+        a["CHIP"].fill(n, 1, 2, 3, LG).fill(n, 20, 2, 3, LG).fill(1, n, 3, 2, LG).fill(20, n, 3, 2, LG)
+    a["DISK"] = (Icon().box(2, 2, 20, 20, NV).box(6, 2, 12, 7, LG).fill(13, 3, 3, 5, DG)
+                 .box(5, 12, 14, 10, W).fill(7, 14, 10, 1, SK).fill(7, 17, 10, 1, SK))
+    a["SDCARD"] = (Icon().box(4, 1, 16, 22, SK).box(6, 12, 12, 9, W).fill(8, 15, 8, 1, NV).fill(8, 17, 5, 1, NV))
+    for n in range(7, 18, 3):
+        a["SDCARD"].fill(n, 3, 2, 5, YE)
+    a["SDCARD"].fill(4, 1, 3, 1, T).fill(4, 2, 2, 1, T).fill(4, 3, 1, 1, T).line(4, 4, 7, 1, K)
+    a["NOTE"] = Icon().box(3, 3, 16, 20, YE).fill(3, 3, 16, 4, RD).box(3, 3, 16, 1, K, K)
+    for y in (10, 13, 16, 19):
+        a["NOTE"].fill(6, y, 10, 1, BR)
+    a["NOTE"].line(20, 5, 13, 16, K, 2).line(21, 5, 14, 15, OR)
+    a["PAINT"] = (Icon().disc(11, 12, 10, W).disc(6, 9, 2, RD, RD).disc(11, 6, 2, YE, YE).disc(16, 9, 2, GR, GR)
+                  .disc(6, 15, 2, BL, BL).disc(14, 17, 2, T, K).line(22, 2, 14, 12, BR, 2))
+    # A shop front with an awning: the Cartridge Store.
+    a["STORE"] = Icon().box(3, 8, 18, 14, YE).box(12, 12, 6, 10, BR).box(5, 12, 6, 6, SK)
+    for n in range(6):
+        a["STORE"].fill(2 + n * 3 + n // 3, 3, 4, 7, RD if n % 2 else W)
+    a["STORE"].line(1, 10, 22, 10, K).line(3, 2, 20, 2, K).line(3, 2, 1, 10, K).line(20, 2, 22, 10, K)
+    # A television with coloured lines of text.
+    a["TELETEXT"] = Icon().box(1, 5, 22, 16, BR).box(3, 7, 14, 12, K).fill(19, 9, 2, 2, YE).fill(19, 13, 2, 2, LG)
+    a["TELETEXT"].line(8, 0, 11, 4, K).line(16, 0, 12, 4, K).fill(5, 21, 3, 2, K).fill(16, 21, 3, 2, K)
+    for y, w, c in ((9, 10, YE), (11, 7, CY), (13, 9, GR), (15, 5, W), (17, 8, RD)):
+        a["TELETEXT"].fill(5, y, w, 1, c)
+    a["PANEL"] = Icon().box(1, 3, 22, 18, LG)
+    for x, y in ((5, 6), (11, 13), (17, 9)):
+        a["PANEL"].fill(x, 6, 2, 12, DG).box(x - 1, y, 4, 4, RD)
+    a["TEXT"] = page()
+    for y in range(8, 21, 3):
+        a["TEXT"].fill(7, y, 10 if y % 2 else 7, 1, BL)
+    a["PICTURE"] = page().box(6, 8, 12, 12, SK).fill(7, 15, 10, 4, GR).fill(13, 10, 2, 2, YE).line(8, 15, 10, 12, DK)
+    a["SOUND"] = page().fill(9, 9, 1, 9, K).fill(15, 8, 1, 8, K).fill(9, 8, 7, 2, K).fill(7, 17, 3, 2, K).fill(13, 15, 3, 2, K)
+    a["DATA"] = page()
+    for y in range(8, 21, 4):
+        for x in range(7, 17, 3):
+            a["DATA"].fill(x, y, 1 if (x + y) % 2 else 2, 2, DG)
+    return a
+
+
+def main():
+    source = (SDK / "components/prg32/prg32_gfx_common.c").read_text()
+    table = source[source.index("prg32_gfx_font8[96][8]"):]
+    rows = re.findall(r"\- 32\] = \{([^}]*)\}", table)[:95]
+    assert len(rows) == 95, len(rows)
+    out = ["/* Generated by tools/gen_assets.py: do not edit. Font: PRG32 firmware (MIT). */", "",
+           "static const uint8_t FONT[95][8] = {"]
+    out += ["  {%s}," % r for r in rows] + ["};", ""]
+    named = icons()
+    out.append("enum { " + ", ".join("I_" + n for n in named) + ", I_COUNT };")
+    out.append("static const uint8_t ICONS[I_COUNT][288] = {")
+    for name, icon in named.items():
+        data = [icon.p[y][x] << 4 | icon.p[y][x + 1] for y in range(24) for x in range(0, 24, 2)]
+        out.append("  { /* %s */" % name)
+        out += ["    " + ",".join(map(str, data[i:i + 24])) + "," for i in range(0, 288, 24)]
+        out.append("  },")
+    out += ["};", ""]
+    (ROOT / "src/assets.h").write_text("\n".join(out))
+
+
+main()
