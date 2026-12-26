@@ -2,7 +2,7 @@
 
 PRG32-OS is a graphical desktop for the [PRG32](https://github.com/riscv-prg32/PRG32) RISC-V console. It revisits the interfaces of GEOS, the Amiga, the Macintosh and the Atari ST within the limits of a single 128 KB cartridge, and it was developed as an exercise in AI-assisted programming. The system runs over the resident firmware and is operated with a mouse, a keyboard or a game controller.
 
-It targets the **ESP32-P4** console only and requires firmware with cartridge ABI 1.21.
+It targets the **ESP32-P4** console only and requires firmware with cartridge ABI 1.22.
 
 ![The PRG32-OS desktop](assets/screenshot.png)
 
@@ -60,14 +60,14 @@ These come from the firmware, not from PRG32-OS:
 
 - **On the card, a cartridge sees only `PRG32/CARTS` and its own folder**, `PRG32/DATA/org.riscv-prg32.prg32os/`.
 - **A card inserted later is found on request**: open the SD Card window or choose View > Refresh.
-- **Icons of stored cartridges come from the Cartridge Store.** The firmware does not let a cartridge read the icon inside another one, so PRG32-OS looks each visible cartridge up in the Store by name. This sends the names to the Store and needs the network. A cartridge the Store does not have shows the plain icon. Icons are not kept after PRG32-OS ends, and take about two seconds each to load. View > Refresh loads them again.
+- **A cartridge without an icon, or with a JPEG one, shows the plain icon.** Icons are read from the console's slots, without the network; those in the Store window are downloaded.
 - **The Store installs only into an empty slot.** To replace a game, use the console's SETUP.
 - **WAV and MOD files are described, not played.**
 - **There is no calendar clock**: the Clock counts from power-on until you set it.
 
 ## Build
 
-You need ESP-IDF 5.5 for the RISC-V compiler and a PRG32 checkout with **cartridge ABI 1.21** beside this one, or elsewhere with `PRG32_REPO` set to it. PRG32's `development` branch has it since commit `2379bd0`. The console needs firmware with ABI 1.21 too: older firmware refuses the cartridge.
+You need ESP-IDF 5.5 for the RISC-V compiler and a PRG32 checkout with **cartridge ABI 1.22** beside this one, or elsewhere with `PRG32_REPO` set to it. The console needs firmware with ABI 1.22 too: older firmware, PRG32 `v1.9.4` included, refuses the cartridge. For ABI 1.21 there is PRG32-OS 1.3, `dist/prg32-os-store-1.3.0.zip`.
 
 ```sh
 source $HOME/esp-idf-v5.5/export.sh
@@ -93,7 +93,7 @@ The tests execute the real source against simulated firmware on a computer, unde
 
 ## Publishing
 
-`dist/prg32-os-store-1.3.0.zip` is a package ready for submission to the Cartridge Store. [Distribution](docs/distribution.md) explains how it is built and submitted.
+`dist/prg32-os-store-1.4.0.zip` is a package ready for submission to the Cartridge Store. [Distribution](docs/distribution.md) explains how it is built and submitted.
 
 ## Licence
 

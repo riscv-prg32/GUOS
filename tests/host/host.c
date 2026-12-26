@@ -90,21 +90,24 @@ int prg32_cart_card_list(uint32_t i, char *n, uint32_t cap) { if (!card_on) retu
 int prg32_cart_card_run(const char *n) { if (!card_on) return -1; if (!strcmp(n, CARTS[1])) return PRG32_SD_ERR_INVALID; snprintf(card_ran, sizeof card_ran, "%s", n); return 0; }
 static void web_bytes(const void *p, int n) { free(web_p); web_n = n; web_p = malloc((size_t)n + 1); memcpy(web_p, p, (size_t)n); }
 static void web_answer(const char *text) { web_bytes(text, (int)strlen(text)); }
-static char searched[64];                       /* the last game looked for, to find its icon */
 static int icon_gets;
 static int (*page_hook)(const char *u);         /* tools/preview/film.c: real pages, beeps, names */
 static void (*note_hook)(int note, int ms);
 static const char *new_game = "New Game";
 static int web_down;
+/* One of the three pictures, by the last letter of a name; none for ...x and ...i. */
+static const uint8_t *an_icon(int k, int *n) {
+  if (k == 'x' || k == 'i') return 0;
+  *n = k % 3 == 0 ? (int)sizeof PNG_PALETTE : k % 3 == 1 ? (int)sizeof PNG_RGBA : (int)sizeof PNG_RGB;
+  return k % 3 == 0 ? PNG_PALETTE : k % 3 == 1 ? PNG_RGBA : PNG_RGB;
+}
 static void web_page_text(const char *u) {
   if (page_hook && page_hook(u)) return;
-  if (strstr(u, "/icon") && !web_garbage) {      /* one of the three, by the id's last letter; none for ...x */
-    int k = strstr(u, "/icon")[-1];
+  if (strstr(u, "/icon") && !web_garbage) {
+    int n;
+    const uint8_t *p = an_icon(strstr(u, "/icon")[-1], &n);
     icon_gets++;
-    if (k == 'x') { web_st = 404; web_answer("none"); }
-    else if (k % 3 == 0) web_bytes(PNG_PALETTE, sizeof PNG_PALETTE);
-    else if (k % 3 == 1) web_bytes(PNG_RGBA, sizeof PNG_RGBA);
-    else web_bytes(PNG_RGB, sizeof PNG_RGB);
+    if (p) web_bytes(p, n); else { web_st = 404; web_answer("none"); }
     return;
   }
   static char b[60000];
@@ -120,15 +123,7 @@ static void web_page_text(const char *u) {
     for (int i = 0; i < 6; i++) ADD("<span class=\"cyan\"> Story number %d </span><span class=\"yellow\">........... <a class=\"yellow\" href=\"/webtekst?p=%d\">%d</a></span>\n", i, 110 + i, 110 + i);
     ADD("%40s\n plain page 345 &eacute;t\351 &#233; &lt;&gt;\n<span class=\"bg-blue\">%40s</span>\n</pre><p>after</p></body>", "", "");
   } else if (strstr(u, "/none")) { web_st = 404; ADD("<h1>gone</h1>"); }
-  else if (strstr(u, "&q=")) {                  /* a search: a namesake that only begins alike, the game, another */
-    const char *s = strstr(u, "&q=") + 3;
-    int k = 0;
-    for (unsigned v; k < 63 && sscanf(s, "%%%2x", &v) == 1; s += 3) searched[k++] = (char)v;
-    searched[k] = 0;
-    ADD("{\"featured\":[{\"id\":\"wrong.one\",\"title\":\"%s\"}],\"games\":[", searched);
-    if (strcmp(searched, "spiriti")) ADD("{\"id\":\"org.test.%s-deluxex\",\"title\":\"%s: Deluxe\"},{\"id\":\"org.test.%s\",\"title\":\"%s!\"},", searched, searched, searched, searched);
-    ADD("{\"id\":\"org.test.other\",\"title\":\"Other\"}],\"pagination\":{\"pages\":9}}");
-  } else if (strstr(u, "/api/games")) {
+  else if (strstr(u, "/api/games")) {
     int page = atoi(strstr(u, "page=") + 5), count = page == 3 ? 2 : 6;
     ADD("{\"featured\":[{\"id\":\"wrong.one\",\"title\":\"Wrong\",\"latest_version\":\"9\"}],\"games\":[");
     for (int i = 0; i < count; i++)
@@ -170,6 +165,21 @@ int prg32_cart_get_slot_info(uint8_t s, prg32_cart_info_t *i) {
   i->slot = s; i->loaded = s == 8;
   if (s < slots_used) { i->stored = 1; snprintf(i->name, 32, "%s", s < 9 ? names[s] : new_game); i->code_size = 50000; i->mem_size = 90000; i->audio_size = 1200; }
   return 0;
+}
+static int slot_reads, slot_garbage;
+static const uint8_t *(*slot_hook)(const char *name, int *n);   /* film.c: the real icons */
+int prg32_cart_icon_read(uint8_t s, uint32_t o, void *b, uint32_t n) {
+  prg32_cart_info_t i;
+  int size = 0;
+  if (prg32_cart_get_slot_info(s, &i) || !i.stored) return -1;
+  const uint8_t *p = slot_hook ? slot_hook(i.name, &size) : an_icon(i.name[strlen(i.name) - 1], &size);
+  if (!p) return -1;
+  if (!o) slot_reads++;
+  if (o >= (uint32_t)size) return 0;
+  if (n > (uint32_t)size - o) n = (uint32_t)size - o;
+  memcpy(b, p + o, n);
+  if (slot_garbage) for (uint32_t k = 0; k < n; k += 7) ((uint8_t *)b)[k] = (uint8_t)rand();
+  return (int)n;
 }
 int prg32_cart_select_slot(uint8_t s) { if (s >= slots_used) return -1; launched = s; return 0; }
 int prg32_cart_default_slot(void) { return def_slot; }
@@ -322,13 +332,12 @@ static void windows(void) {
   bar(A_CART, 25); command(M_CLOSEALL); CHECK(!zn && w->open == CLOSED && !win[A_CALC].open);
   command(M_CLEAN); note_new(); command(M_CARTS); run(1);
 }
-static int pic_find(const char *s) { uint32_t k = 5381; while (*s) k = k * 33 + (uint8_t)*s++; for (int i = 0; i < PICS; i++) if (pics[i].key == (k | 1)) return i; return -1; }
-static int pic_ok_for(const char *s) { int i = pic_find(s); return i >= 0 && pics[i].ok; }
-static int decode(const void *p, int n, uint8_t *px) { web_bytes(p, n); web_st = 200; return png_read(px); }
+static int pic_in(int slot, const char *s) { uint32_t k = (uint32_t)slot; while (*s) k = k * 33 + (uint8_t)*s++; for (int i = 0; i < PICS; i++) if (pics[i].key == (k | 1)) return i; return -1; }
+static int pic_ok_for(const char *s) { int i = pic_in(-1, s); return i >= 0 && pics[i].ok; }   /* in the Store */
+static int slot_ok(int slot) { prg32_cart_info_t c; prg32_cart_get_slot_info((uint8_t)slot, &c); int i = pic_in(slot, c.name); return i < 0 ? -1 : pics[i].ok; }
+static int decode(const void *p, int n, uint8_t *px) { web_bytes(p, n); web_st = 200; pic_slot = -1; return png_read(px); }
 static void icons(void) {
   uint8_t px[288];
-  /* names: spelling does not count, a beginning counts less than the whole */
-  CHECK(same_name("the-nuthacker", "The Nuthacker") == 2 && same_name("Pompeii", "Pompeii: The Last Song") == 1 && !same_name("Pong", "Poing") && !same_name("ab", "abc") && !same_name("pong-c", "Pong"));
   CHECK(decode(PNG_PALETTE, sizeof PNG_PALETTE, px) && pget(px, 0) == C_RED && pget(px, 12) == C_BLUE && pget(px + 23 * 12, 11) == C_RED && pget(px + 23 * 12, 12) == C_PINK && pget(px + 11 * 12, 23) == C_BLUE);
   CHECK(decode(PNG_RGBA, sizeof PNG_RGBA, px) && pget(px, 11) == C_RED && pget(px + 12 * 12, 12) == C_PINK && pget(px + 11 * 12, 12) == C_BLUE);
   CHECK(decode(PNG_RGB, sizeof PNG_RGB, px) && pget(px, 11) == C_RED && pget(px + 12 * 12, 12) == C_BLACK);
@@ -341,25 +350,44 @@ static void icons(void) {
     decode(b, n, px);
   }
   CHECK(rd_max == FILE_MAX);
-  /* the Cartridges window looks its games up, one at a time */
+  /* the Cartridges window reads them from the slots, one a frame, without the network */
   memset(pics, 0, sizeof pics); pic_key = 0; net_body = N_NONE;
   while (zn) win_close(front());
-  win[A_CART].top = 0; win[A_CART].list = 0; open_app(A_CART); run(120);
-  CHECK(pic_ok_for("the-nuthacker") && pic_ok_for("Skipass Madness") && pic_find("spiriti") >= 0 && !pic_ok_for("spiriti")); shot("34-cart-icons");
-  int gets = icon_gets; run(120); CHECK(icon_gets == gets && !pic_key);   /* once each */
-  win_zoom(&win[A_CART]); run(60); shot("35-cart-icons-max"); CHECK(pic_ok_for("Soccer") && pic_find("PRG32-OS") < 0);
+  web_down = 1; slot_reads = 0;
+  int g0 = web_gets;
+  win[A_CART].top = 0; win[A_CART].list = 0; open_app(A_CART); run(12);
+  CHECK(slot_ok(0) == 1 && slot_ok(3) == 1 && slot_ok(5) == 0 && web_gets == g0); shot("34-cart-icons");
+  int reads = slot_reads; run(120); CHECK(slot_reads == reads && !pic_key);   /* once each */
+  win_zoom(&win[A_CART]); run(12); shot("35-cart-icons-max"); CHECK(slot_ok(7) == 1 && slot_ok(8) < 0);
   win_zoom(&win[A_CART]);
-  /* the front window's icons come first */
-  shelf_n = 0; shop_page = 1; open_app(A_STORE); run(20); command(M_REFRESH); icon_gets = 0;
+  /* two slots with the same name are two icons; what the slot holds is not trusted */
+  slots_used = 11; scan_carts(); win_zoom(&win[A_CART]); run(20); CHECK(slot_ok(9) == 1 && slot_ok(10) == 1 && pic_in(9, new_game) != pic_in(10, new_game));
+  slots_used = 9; scan_carts(); win_zoom(&win[A_CART]);
+  slot_garbage = 1; command(M_REFRESH); run(20); slot_garbage = 0; CHECK(slot_ok(0) >= 0 && rd_slot == -1);
+  command(M_REFRESH); run(20); CHECK(slot_ok(0) == 1);
+  /* the Store out of reach in front does not keep them; it is tried again later */
+  web_down = 0; shelf_n = 0; shop_page = 1; open_app(A_STORE); run(10); web_down = 1; run(5); command(M_REFRESH); g0 = web_gets; run(30);
+  CHECK(slot_ok(0) == 1 && !pic_ok_for(shelf[0].id) && web_gets <= g0 + 1);
+  web_down = 0; run(1000); CHECK(pic_ok_for(shelf[0].id));
+  command(M_REFRESH); icon_gets = 0;
   int all = 0;
   for (int i = 0; i < 200 && all < SHELF; i++) { run(1); all = 0; for (int k = 0; k < SHELF; k++) all += pic_ok_for(shelf[k].id); }
   CHECK(all == SHELF && icon_gets <= SHELF + 1);   /* one may have been on its way */
-  win_close(A_STORE);   /* one may have been on its way */
-  /* no network: the plain icon, and another try later; Teletext keeps its page */
-  command(M_REFRESH); int g0 = web_gets; web_down = 1; run(60); CHECK(!pic_ok_for("the-nuthacker") && web_gets <= g0 + 1);
-  web_down = 0; run(1000); CHECK(pic_ok_for("the-nuthacker"));
-  open_app(A_WEB); web_typed("example.org/"); run(10); CHECK(web_ok); command(M_REFRESH); g0 = web_gets; run(60); CHECK(web_gets == g0 && net_body == N_PAGE);
+  /* a full window behind it does not keep the Store from its icons */
+  slots_used = 20; scan_carts(); win_raise(A_CART); win_zoom(&win[A_CART]); win[A_CART].top = 0; command(M_REFRESH); run(40);
+  int held = 0;
+  for (int i = 0; i < PICS; i++) held += pics[i].key != 0;
+  CHECK(held >= PICS - 1);
+  win_raise(A_STORE); run(200); all = 0; for (int k = 0; k < SHELF; k++) all += pic_ok_for(shelf[k].id);
+  CHECK(all == SHELF); reads = slot_reads; g0 = web_gets; run(200); CHECK(slot_reads == reads && web_gets == g0); shot("36-store-over-carts");
+  win_raise(A_CART); run(40); CHECK(slot_ok(0) == 1 && slot_ok(12) == 1); win_zoom(&win[A_CART]); slots_used = 9; scan_carts(); win_raise(A_STORE); run(60);
+  /* while the Store waits for an answer, a slot's icon does not disturb it */
+  shop_load(2); run(1); memset(pics, 0, sizeof pics); run(8); CHECK(shelf_n == SHELF && !strcmp(shelf[0].id, "org.test.game-20") && slot_ok(0) == 1);
+  /* Teletext keeps its page while its window is open */
+  open_app(A_WEB); web_typed("example.org/"); run(10); CHECK(web_ok); command(M_REFRESH); g0 = web_gets; run(60);
+  CHECK(web_gets == g0 && net_body == N_PAGE && slot_ok(0) == 1 && !pic_ok_for(shelf[0].id));
   win_close(A_WEB); run(60); CHECK(web_gets > g0);
+  win_close(A_STORE);
 }
 static void test(void) {
   fill_card();
@@ -507,7 +535,7 @@ static void fuzz(int n) {
     if (r == 66) card_on = rand() % 8 != 0;
     if (r == 67) open_card(card[rand() % (cards ? cards : 1)].name);
     if (cards < 4) fill_card();
-    if (r == 68) web_garbage = rand() % 2;
+    if (r == 68) web_garbage = slot_garbage = rand() % 2;
     if (r == 69) store_rc = rand() % 2 ? 200 : -(rand() % 9) - 1;
     if (r == 70) web_busy = rand() % 3;
     if (r == 71) open_app(rand() % 2 ? A_WEB : A_STORE);

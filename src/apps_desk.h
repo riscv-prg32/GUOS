@@ -200,7 +200,7 @@ static void app_about(int cw, int ch) {
   fill(0, 0, cw, ch, C_WHITE);
   fill(0, 0, cw, 32, C_NAVY);
   icon(8, 4, I_CHIP);
-  bold_mid(30, 6, cw - 30, "PRG32-OS 1.3", C_WHITE);
+  bold_mid(30, 6, cw - 30, "PRG32-OS 1.4", C_WHITE);
   text_mid(30, 18, cw - 30, "The desktop of PRG32", C_YELLOW);
   s[0] = 0; putn(s, sizeof s, (uint32_t)cart_n); put(s, sizeof s, " cartridges stored"); row(38, "Slots", s);
   s[0] = 0; putsize(s, sizeof s, caps.app_quota > caps.app_used ? caps.app_quota - caps.app_used : 0); put(s, sizeof s, " free"); row(49, "Disk", s);
@@ -208,7 +208,7 @@ static void app_about(int cw, int ch) {
   row(71, "Pointer", has_mouse ? "mouse" : prg32_input_has_analog() ? "analog stick" : "stick or keys");
   s[0] = 0; put(s, sizeof s, prg32_wifi_current_ip()); row(82, "Address", s[0] ? s : "no network");
   s[0] = 0; putn(s, sizeof s, now / 60000); put(s, sizeof s, " min"); row(93, "Running", s);
-  row(104, "PRG32", "cartridge ABI 1.21");
+  row(104, "PRG32", "cartridge ABI 1.22");
   fill(8, 116, cw - 16, 1, C_LGREY);
   text_mid(0, 120, cw, "A cartridge for PRG32, the", C_BLACK);
   text_mid(0, 129, cw, "RISC-V console. MIT licence.", C_BLACK);

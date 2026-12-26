@@ -4,10 +4,10 @@
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 sdk="$(cd "${PRG32_REPO:-$here/../PRG32}" && pwd)"
-grep -q '"web"' "$sdk/prg32/abi/prg32_abi.json" || { echo "PRG32-OS needs a PRG32 checkout with ABI 1.21: set PRG32_REPO" >&2; exit 1; }
+grep -q '"cart_icon"' "$sdk/prg32/abi/prg32_abi.json" || { echo "PRG32-OS needs a PRG32 checkout with ABI 1.22: set PRG32_REPO" >&2; exit 1; }
 mkdir -p "$here/build" "$here/dist"
 features=()
-for f in audio saves read_key read_mouse key_modifiers sd_files sd_carts web; do features+=(--required-feature "$f"); done
+for f in audio saves read_key read_mouse key_modifiers sd_files sd_carts web cart_icon; do features+=(--required-feature "$f"); done
 # "esp32c6" is the SDK's name for the one RISC-V cartridge format that both
 # boards load; the ESP32-P4 has no architecture name of its own.
 # The SDK's own flags, and -msave-restore, which it has no option for: the

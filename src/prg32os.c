@@ -1,6 +1,6 @@
 /*
  * PRG32-OS -- a GEOS-like graphical desktop for the PRG32 console on the
- * ESP32-P4. It is one portable cartridge (ABI 1.21) that runs over the
+ * ESP32-P4. It is one portable cartridge (ABI 1.22) that runs over the
  * resident PRG32 firmware.
  *
  * One translation unit, because that is what the cartridge builder takes:

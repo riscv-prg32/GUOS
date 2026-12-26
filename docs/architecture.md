@@ -12,7 +12,7 @@ This document describes the design and the reasons behind it. The companion docu
 
 The design follows from five properties of a portable cartridge.
 
-1. **Memory is a single budget.** Code, constants and variables share 128 KB, and there is no heap. Version 1.3 leaves 544 bytes unused. Every addition must therefore be paid for by a simplification elsewhere.
+1. **Memory is a single budget.** Code, constants and variables share 128 KB, and there is no heap. Version 1.4 leaves 1,064 bytes unused. Every addition must therefore be paid for by a simplification elsewhere.
 2. **There is no C library.** The few primitives required are supplied in `base.h`. The absence of compiler support routines also excludes 64-bit division, which the calculator performs by shift and subtraction.
 3. **There are no relocations.** A static table must not contain pointers, so tables of strings are stored as two-dimensional arrays of characters.
 4. **The stack is small.** Cartridge code runs on the firmware's main task, whose stack is 3.5 KB. Large buffers are static.
@@ -90,9 +90,9 @@ The catalogue is requested six entries at a time. A streaming reader of JSON ext
 
 ### 7.3 Cartridge icons
 
-The Store supplies the icon of a game as a PNG image of arbitrary size, and the ABI offers no means of reading the icon embedded in a stored cartridge. PRG32-OS therefore obtains both from the Store. A stored cartridge is known only by its name, so the catalogue is searched for it first. Names are compared by letters and digits alone; an identical name takes precedence over one that merely begins alike.
+The icon of a cartridge is a PNG image of arbitrary size. That of a stored cartridge is read from its slot through `prg32_cart_icon_read`, which ABI 1.22 introduced for this purpose; that of a game in the Store is downloaded. Version 1.3 lacked the first means. It searched the Store for the name of each stored cartridge, which disclosed the names, required the network, and failed for cartridges absent from the catalogue.
 
-Requests originate in the drawing pass: an icon that is drawn and not available is asked for, one at a time and the front window first, and only while no other program requires the connection. Sixteen icons are retained, and the one unused for longest is replaced.
+Requests originate in the drawing pass: an icon that is drawn and not available is asked for, one at a time. A slot is read in the next frame; the Store is consulted only while no other program requires the connection. Sixteen icons are retained. A new one replaces the one unused for longest. The front window may also displace icons still visible behind it, since a maximized window can occupy every place.
 
 The decoder needs a window of 32 KB, which the cartridge cannot spare. It borrows the framebuffer, since the scene is repainted in full afterwards, and places its tables in the file cache. Each icon is averaged to 24x24 pixels and reduced to the sixteen colours of the desktop.
 
@@ -102,8 +102,8 @@ The space for these functions was obtained from the machine code. The kit links 
 
 ## 8. Security considerations
 
-Web connections are encrypted and authenticated by the firmware. A cartridge has access only to its own folder on the card and to the directory of cartridges. Installation never overwrites an occupied slot. The names of visible stored cartridges are sent to the Cartridge Store in order to find their icons. Images are treated as untrusted: every length, distance and size is checked, and damaged files are part of the tests. The browser executes no scripts, stores no cookies and submits no forms.
+Web connections are encrypted and authenticated by the firmware. A cartridge has access only to its own folder on the card and to the directory of cartridges. Installation never overwrites an occupied slot. The names of stored cartridges do not leave the console. Images are treated as untrusted: every length, distance and size is checked, and damaged files are part of the tests. The browser executes no scripts, stores no cookies and submits no forms.
 
 ## 9. Limitations
 
-PRG32-OS targets the ESP32-P4 and requires cartridge ABI 1.21, specifically the features `sd_carts` and `web`. Programs do not run concurrently with cartridges. Sound files are described and not played, and the console provides no calendar clock. The remaining memory is insufficient for a further program of significant size without a reduction elsewhere.
+PRG32-OS targets the ESP32-P4 and requires cartridge ABI 1.22, specifically the features `sd_carts`, `web` and `cart_icon`. Programs do not run concurrently with cartridges. Sound files are described and not played, and the console provides no calendar clock. The remaining memory is insufficient for a further program of significant size without a reduction elsewhere.

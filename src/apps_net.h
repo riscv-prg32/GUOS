@@ -24,7 +24,7 @@ static const struct { char name[16], land[14], url[42]; uint8_t pages; } SITE[4]
 
 /* ---- Store: state ---- */
 #define SHELF 6
-static struct { char id[64], title[32], ver[16], sum[112]; uint8_t runs; } shelf[SHELF + 1];   /* the last: a search's */
+static struct { char id[64], title[32], ver[16], sum[112]; uint8_t runs; } shelf[SHELF];
 static int shelf_n, shop_page = 1, shop_pages, shop_sel, shop_slot, got_slot = -1;
 static char shop_msg[48];
 
@@ -51,13 +51,13 @@ static void net_begin(int job) {
 
 /* The answer, a byte at a time, through the file cache. */
 static uint32_t rd_base;
-static int rd_at, rd_n, rd_max = FILE_MAX;
+static int rd_at, rd_n, rd_max = FILE_MAX, rd_slot = -1;   /* a slot: its icon instead of the answer */
 static void rd_open(void) { cache_vol = -1; rd_base = 0; rd_at = rd_n = 0; }
 static int getb(void) {
   if (rd_at >= rd_n) {
     rd_base += (uint32_t)rd_n;
     rd_at = 0;
-    rd_n = prg32_web_read(rd_base, CACHE, (uint32_t)rd_max);
+    rd_n = rd_slot < 0 ? prg32_web_read(rd_base, CACHE, (uint32_t)rd_max) : prg32_cart_icon_read((uint8_t)rd_slot, rd_base, CACHE, (uint32_t)rd_max);
     if (rd_n <= 0) { rd_n = 0; return -1; }
   }
   return CACHE[rd_at++];
@@ -475,18 +475,18 @@ static int json_string(char *d, int cap) {     /* after the opening quote; retur
   return c < 0 ? -1 : n;
 }
 static int json_number(int c) { int v = c - '0'; while ((c = peekb()) >= '0' && c <= '9') v = clampi(v * 10 + getb() - '0', 0, 9999); return v; }
-/* The catalog goes to the shelf; or, to find an icon, the id of the game called
- * pic_name goes to pic_id. Returns 1 when the catalog was complete. */
-static int shop_read(int find) {
+/* The catalog goes to the shelf. Returns 1 when it was complete. */
+static int shop_read(void) {
   static const char keys[8][15] = {"games", "pagination", "id", "title", "latest_version", "summary", "architectures", "pages"};
   char s[112];
-  int depth = 0, c, root = -1, field = -1, key, n = find ? SHELF : 0, end = find ? SHELF + 1 : SHELF, best = 0;
+  int depth = 0, c, root = -1, field = -1, key, n = 0;
   uint32_t obj = 0;                            /* a bit for each open level: an object? */
   uint8_t want = 0;                            /* the next string is a key */
   rd_open();
-  if (!find) { shelf_n = 0; shop_pages = 1; }
+  shelf_n = 0;
+  shop_pages = 1;
   while ((c = getb()) >= 0) {
-    int entry = root == 0 && n < end;
+    int entry = root == 0 && n < SHELF;
     if (c == '{' || c == '[') {
       if (depth == 31) return 0;
       obj = obj << 1 | (c == '{');
@@ -495,16 +495,7 @@ static int shop_read(int find) {
       if (depth == 3 && entry && want) memset(&shelf[n], 0, sizeof shelf[0]);
     } else if (c == '}' || c == ']') {
       if (!depth) return 0;
-      if (depth == 3 && entry && c == '}' && shelf[n].id[0]) {
-        if (!find) shelf_n = ++n;
-        else {
-          const char *id = shelf[n].id;
-          int k = slen(id);
-          while (k && id[k - 1] != '.') k--;   /* org.example.the-game */
-          k = imax(same_name(pic_name, shelf[n].title), same_name(pic_name, id + k));
-          if (k > best) { best = k; set(pic_id, sizeof pic_id, id); }
-        }
-      }
+      if (depth == 3 && entry && c == '}' && shelf[n].id[0]) shelf_n = ++n;
       obj >>= 1;
       want = 0;
       if (!--depth) return 1;
@@ -524,7 +515,7 @@ static int shop_read(int find) {
       } else if (depth == 4 && entry && field == 6 && seqi(s, "esp32c6")) shelf[n].runs = 1;
     } else if (c >= '0' && c <= '9') {
       int v = json_number(c);
-      if (!find && depth == 2 && root == 1 && field == 7) shop_pages = imax(1, v);
+      if (depth == 2 && root == 1 && field == 7) shop_pages = imax(1, v);
     }
   }
   return 0;
@@ -582,7 +573,7 @@ static void app_store(int cw, int ch) {
     int w = cw / 2, x = i % 2 * w, y = 18 + i / 2 * 27, on = i == shop_sel;
     if (pressed(x, y, w, 27) && net_job != N_INSTALL) { shop_sel = i; got_slot = -1; shop_msg[0] = 0; }
     if (on) fill(x, y, w, 27, C_BLUE);
-    cart_icon(x + 4, y + 1, 0, shelf[i].id);
+    cart_icon(x + 4, y + 1, -1, shelf[i].id);
     paragraph(x + 32, y + 5, w - 34, 2, shelf[i].title, on ? C_WHITE : C_BLACK);
   }
   fill(0, 99, cw, 1, C_BLACK);
@@ -606,8 +597,7 @@ static void net_done(int st) {
   dirty = 1;
   if (job == N_ICON) {
     if (st < 0) { pic_key = 0; pic_wait = now + 30000; }   /* no network: later */
-    else if (st == 200 && !pic_id[0] && (shop_read(1), pic_id[0])) net_begin(N_ICON);
-    else pic_done(st == 200 && pic_id[0]);
+    else pic_done(st == 200);
     return;
   }
   if (job == N_PAGE) {
@@ -629,7 +619,7 @@ static void net_done(int st) {
   if (job == N_LIST) {
     shop_msg[0] = 0;
     if (st != 200) net_error(st, shop_msg, sizeof shop_msg);
-    else if (!shop_read(0) && !shelf_n) set(shop_msg, sizeof shop_msg, "The Store's answer makes no sense.");
+    else if (!shop_read() && !shelf_n) set(shop_msg, sizeof shop_msg, "The Store's answer makes no sense.");
     else if (!shelf_n) set(shop_msg, sizeof shop_msg, "The Store is empty.");
     return;
   }
@@ -653,8 +643,9 @@ static void net_done(int st) {
 }
 static void net_poll(void) {
   int st;
+  if (pic_key && pic_slot >= 0) pic_done(1);
   if (net_job == N_NONE) {
-    /* An icon can wait: not while Teletext still needs its page. */
+    /* An icon of the Store can wait: not while Teletext still needs its page. */
     if (pic_key && (int32_t)(now - pic_wait) >= 0 && !(net_body == N_PAGE && win[A_WEB].open)) net_begin(N_ICON);
     return;
   }
@@ -665,11 +656,7 @@ static void net_poll(void) {
     else {
       set(u, sizeof u, "store:/api/games");
       if (net_job == N_LIST) { put(u, sizeof u, "?limit=6&page="); putn(u, sizeof u, (uint32_t)shop_page); }
-      else if (pic_id[0]) { put(u, sizeof u, "/"); put(u, sizeof u, pic_id); put(u, sizeof u, "/icon"); }
-      else {
-        put(u, sizeof u, "?limit=20&q=");
-        for (const char *s = pic_name; *s; s++) { put(u, sizeof u, "%"); puthex(u, sizeof u, (uint8_t)*s, 2); }
-      }
+      else { put(u, sizeof u, "/"); put(u, sizeof u, pic_id); put(u, sizeof u, "/icon"); }
       st = prg32_web_get(u);
     }
     if (st == PRG32_WEB_ERR_BUSY) return;      /* the one before is still winding down: next frame */

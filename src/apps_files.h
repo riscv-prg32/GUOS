@@ -46,10 +46,10 @@ static void label(int x, int y, const char *s, int on) {
 
 static void launch(int slot);
 static void launch_card(int idx);
-static void cart_icon(int x, int y, const char *name, const char *id);   /* png.h */
+static void cart_icon(int x, int y, int slot, const char *name);   /* png.h */
 /* A slot shows its cartridge's own icon; PRG32-OS knows its own. */
 static void file_icon(int x, int y, fref f) {
-  if (f.vol != V_CART) icon(x, y, kind_icon(f)); else if (f.idx == own_slot) icon(x, y, I_CHIP); else cart_icon(x, y, file_name(f), 0);
+  if (f.vol != V_CART) icon(x, y, kind_icon(f)); else if (f.idx == own_slot) icon(x, y, I_CHIP); else cart_icon(x, y, f.idx, file_name(f));
 }
 static void view_open(fref f) {
   vf = f;

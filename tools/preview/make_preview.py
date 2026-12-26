@@ -30,6 +30,13 @@ SOURCES = {
     "games2.json": "https://store.prg32.uniparthenope.it/api/games?limit=6&page=2",
     "games.json": "https://store.prg32.uniparthenope.it/api/games?limit=100",
 }
+# The stored cartridges of the film (tests/host/host.c) and their games.
+STORED = {
+    "the-nuthacker": "the-nuthacker", "drumfight-napoli97": "drumfight-napoli97",
+    "FairWind-napoli97": "fairwind-napoli97", "Skipass Madness": "skipass-madness-after-christmas",
+    "OutBun-napoli97": "outbun-napoli97", "spiriti": "spiriti-napoli97", "Pompeii": "pompeii",
+    "Soccer": "sensational-soccer", "Breakout": "breakout",
+}
 ICON = "https://store.prg32.uniparthenope.it/api/games/%s/icon"
 CAPTIONS = [
     ("PRG32-OS", "A graphical desktop for the PRG32 RISC-V console"),
@@ -73,11 +80,14 @@ def main():
         icon = WORK / "icons" / Path(game["id"]).name
         if not icon.exists():
             subprocess.run(["curl", "-fsSL", "-m", "30", "-o", icon, ICON % game["id"]], check=True)
+        for name, game_id in STORED.items():
+            if game["id"].endswith("." + game_id):
+                (WORK / "icons" / name).write_bytes(icon.read_bytes())
     film = WORK / "film"
     subprocess.run(["cc", "-std=gnu11", "-O1", "-Wall", "-Wno-unused-function", "-Wno-unused-variable",
                     f"-I{SDK}/components/prg32/include", f"-I{SDK}/components/prg32_audio/include",
                     "-o", film, ROOT / "tools/preview/film.c"], check=True)
-    data = subprocess.run([film, *(WORK / name for name in SOURCES), WORK / "icons"], check=True, stdout=subprocess.PIPE).stdout
+    data = subprocess.run([film, *(WORK / name for name in list(SOURCES)[:3]), WORK / "icons"], check=True, stdout=subprocess.PIPE).stdout
     size = 3 + W * H * 2
     count = len(data) // size
     if count != 60 * FPS or len(data) % size:

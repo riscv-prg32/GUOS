@@ -1,8 +1,8 @@
 /* Cartridge icons: a PNG reader, and the few icons kept in memory.
  *
- * The Store gives a cartridge's icon as a PNG of any size. It is read straight
- * from the web answer and averaged down to 24x24 in the desktop's colours. The
- * reader has no memory of its own: the last 32 KB unpacked, which a PNG may
+ * A cartridge's icon is a PNG of any size. It is read straight from the slot,
+ * or from the web answer for a game of the Store, and averaged down to 24x24
+ * in the desktop's colours. The reader has no memory of its own: the last 32 KB unpacked, which a PNG may
  * refer back to, go over the framebuffer (every frame is painted anew), and
  * the tables go into the upper part of the file cache. */
 #define PNG_MAX 512                           /* pixels a side */
@@ -157,9 +157,11 @@ static void inflate(void) {
   }
 }
 
-/* Read the web answer into 24x24 pixels of 4 bits; C_PINK is transparent. */
+/* Read the web answer, or a slot's icon, into 24x24 pixels of 4 bits; C_PINK is transparent. */
+static int pic_slot = -1;                     /* the wanted icon's slot; -1: in the Store */
 static int png_read(uint8_t *out) {
   rd_open();
+  rd_slot = pic_slot;
   rd_max = PNG_INPUT;
   z = (struct png_t *)(cache_mem + PNG_INPUT / 4);
   memset(z, 0, sizeof *z);
@@ -184,58 +186,50 @@ static int png_read(uint8_t *out) {
     png_skip(n + 4);
   }
   rd_max = FILE_MAX;
+  rd_slot = -1;
   return !z->bad && z->y == z->h;
 }
 
 /* ---- The icons kept ----
- * Drawing asks for them, one at a time, and net_poll() fetches what was asked
- * for when nothing else uses the line. A stored cartridge is known only by its
- * name: the Store is searched for it first. */
+ * Drawing asks for them, one at a time, and net_poll() gets what was asked
+ * for: from its slot at once, from the Store when nothing else uses the line. */
 #define PICS 16                               /* as many as the largest window shows */
+#define PIC_HOLD 900                          /* ms the front window's icons count as newer */
 static struct { uint32_t key, seen; uint8_t ok, px[288]; } pics[PICS];
-static char pic_name[64], pic_id[64];         /* wanted: a cartridge's name, or its id in the Store */
+static char pic_id[64];                       /* the wanted icon's id in the Store */
 static uint32_t pic_key, pic_wait;            /* 0: nothing wanted; no request before then */
 static int pic_at;                            /* its place in pics */
 static uint8_t pic_front;                     /* the front window asked */
 
-static void cart_icon(int x, int y, const char *name, const char *id) {
-  uint32_t key = 5381;
+static void cart_icon(int x, int y, int slot, const char *name) {   /* name: in the Store, the id */
+  uint32_t key = (uint32_t)slot;
   if (muted) return;
-  for (const char *s = name ? name : id; *s; s++) key = key * 33 + (uint8_t)*s;
+  for (const char *s = name; *s; s++) key = key * 33 + (uint8_t)*s;
   key |= 1;
   int old = 0;
   for (int i = 0; i < PICS; i++) {
     if (pics[i].key == key) {
-      pics[i].seen = now;
+      pics[i].seen = now + (hot_on ? PIC_HOLD : 0);
       if (pics[i].ok) picture(x, y, 24, 24, pics[i].px, 12, C_PINK); else icon(x, y, I_CART);
       return;
     }
     if (pics[i].seen < pics[old].seen) old = i;
   }
   icon(x, y, I_CART);
-  /* The front window, drawn last, goes before the others. An icon replaces the
-   * one not drawn for longest, never one on the screen. */
-  if ((pic_key && (net_job == N_ICON || pic_front || !hot_on)) || (pics[old].key && now - pics[old].seen < 1000)) return;
+  /* The front window, drawn last, goes before the others, and a slot, which
+   * takes no time, before the Store. An icon replaces the one not drawn for
+   * longest: never one of the front window, and only for the front window one
+   * that is on the screen behind it. */
+  if ((pic_key && (net_job == N_ICON || pic_slot >= 0 || (slot < 0 && (pic_front || !hot_on)))) || (pics[old].key && (int32_t)(now - pics[old].seen) < (hot_on ? 0 : 1000))) return;
   pic_key = key;
   pic_at = old;
   pic_front = (uint8_t)hot_on;
-  set(pic_name, sizeof pic_name, name ? name : "");
-  set(pic_id, sizeof pic_id, name ? "" : id);
+  pic_slot = slot;
+  set(pic_id, sizeof pic_id, name);
 }
 static void pic_done(int found) {              /* the answer is the icon, or there is none */
   pics[pic_at].ok = (uint8_t)(found && png_read(pics[pic_at].px));
   pics[pic_at].key = pic_key;
-  pics[pic_at].seen = now;
+  pics[pic_at].seen = now + (pic_front ? PIC_HOLD : 0);
   pic_key = 0;
-}
-/* Letters and figures only: "the-nuthacker" is "The Nuthacker". Returns 2 when
- * they are the same name, 1 when a goes on in b, 0 otherwise. */
-static int same_name(const char *a, const char *b) {
-  int n = 0;
-  for (;; a++, b++, n++) {
-    while (*a && !word_char(*a)) a++;
-    while (*b && !word_char(*b)) b++;
-    if (!*a) return !*b ? 2 : n > 3;
-    if (up(*a) != up(*b)) return 0;
-  }
 }

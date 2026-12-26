@@ -1,7 +1,8 @@
 /* The preview video's film: the real PRG32-OS source on the host harness of
  * tests/host/host.c, driven by a script, 1800 frames at 30 a second.
- *   film SITE.html GAMES1.json GAMES2.json GAMES.json ICONS > frames
- * GAMES.json is the whole catalog, ICONS a directory with an icon for each id.
+ *   film SITE.html GAMES1.json GAMES2.json ICONS > frames
+ * ICONS is a directory with an icon for each id of the Store and for each name
+ * of a stored cartridge.
  * Each frame is one byte (caption), one byte (note played, 0 none), one byte
  * (its length in 10 ms) and 320x200 RGB565 pixels, low byte first.
  * make_preview.py turns them into preview.mp4. */
@@ -10,7 +11,7 @@
 
 #define FRAMES 1800
 static int frames, caption, note_now, note_len;
-static uint8_t *files[4];
+static uint8_t *files[3];
 static const char *icon_dir;
 static const char SITE_URL[] = "riscv-prg32.github.io/website/";
 
@@ -23,20 +24,28 @@ static uint8_t *load(const char *p) {
   fclose(f);
   return b;
 }
+static const uint8_t *real_icon(const char *name, int *n) {
+  static uint8_t b[1 << 18];
+  char p[512];
+  snprintf(p, sizeof p, "%s/%s", icon_dir, name);
+  FILE *f = fopen(p, "rb");
+  if (!f) return 0;
+  *n = (int)fread(b, 1, sizeof b, f);
+  fclose(f);
+  return b;
+}
 static int real_page(const char *u) {
   const char *id = strstr(u, "/api/games/"), *end = strstr(u, "/icon");
   if (id && end) {
-    static uint8_t b[1 << 18];
-    char p[512];
-    snprintf(p, sizeof p, "%s/%.*s", icon_dir, (int)(end - id - 11), id + 11);
-    FILE *f = fopen(p, "rb");
-    int n = f ? (int)fread(b, 1, sizeof b, f) : 0;
-    if (f) fclose(f);
-    web_wait = 5; web_bytes(b, n);
+    char s[256];
+    int n = 0;
+    snprintf(s, sizeof s, "%.*s", (int)(end - id - 11), id + 11);
+    const uint8_t *b = real_icon(s, &n);
+    web_wait = 5; web_bytes(b ? b : (const uint8_t *)"", n);
     return 1;
   }
-  web_wait = strstr(u, "&q=") ? 2 : 20;         /* two thirds of a second, as on the console; less for icons */
-  web_answer((const char *)files[strstr(u, "&q=") ? 3 : strstr(u, "/api/games") ? (strstr(u, "page=2") ? 2 : 1) : 0]);
+  web_wait = 20;                                /* two thirds of a second, as on the console; less for icons */
+  web_answer((const char *)files[strstr(u, "/api/games") ? (strstr(u, "page=2") ? 2 : 1) : 0]);
   return 1;
 }
 static void step(void) {
@@ -79,11 +88,11 @@ static void dip(int c) { in(A_PAINT, 10 + c * 14, 134, 7); }
 static void pour(int x, int y) { tap_at(win[A_PAINT].x + 1 + CX + x, win[A_PAINT].y + TITLE_H + CY + y, 7); }
 
 int main(int c, char **v) {
-  if (c < 6) return 2;
-  for (int i = 0; i < 4; i++) files[i] = load(v[i + 1]);
-  icon_dir = v[5];
+  if (c < 5) return 2;
+  for (int i = 0; i < 3; i++) files[i] = load(v[i + 1]);
+  icon_dir = v[4];
   srand(7);
-  page_hook = real_page; note_hook = on_note; new_game = "Breakout";
+  page_hook = real_page; slot_hook = real_icon; note_hook = on_note; new_game = "Breakout";
   fill_card();
   prg32_sd_delete("BROKEN.BMP"); prg32_sd_delete("FAKE.BMP"); prg32_sd_delete("DUMP.BIN"); prg32_sd_delete("EMPTY.TXT"); prg32_sd_delete("LONG.TXT"); prg32_sd_delete("SNAKE.PRG32");
   CARTS[1] = "tetris.prg32";
