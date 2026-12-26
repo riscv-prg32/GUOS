@@ -37,4 +37,4 @@ python3 -m prg32 store publish-bundle ../PRG32-OS/dist/prg32-os-store-1.4.0.zip 
 
 ## 5. A note on compatibility
 
-The Store distinguishes cartridges by architecture and not by board or firmware version. A console whose firmware lacks ABI 1.22 may consequently be offered the package, and will refuse to run it. This applies to every published PRG32 release up to `v1.9.4`. The package of version 1.3, which requires ABI 1.21 only, is therefore retained in `dist/`. The description in the catalogue states the requirement for this reason.
+The Store distinguishes cartridges by architecture and not by board or firmware version. A console whose firmware lacks ABI 1.22 may consequently be offered the package, and will refuse to run it. This applies to PRG32 releases up to `v1.9.4`; `v1.9.5` is the first that runs it. The package of version 1.3, which requires ABI 1.21 only, is therefore retained in `dist/`. The description in the catalogue states the requirement for this reason.
